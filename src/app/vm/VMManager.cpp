@@ -1,4 +1,5 @@
 #include "VMManager.h"
+#include "PureHelpers.h"
 
 #include <algorithm>
 #include <unordered_map>
@@ -3874,14 +3875,8 @@ namespace hyprv::app::vm
             // twice: two VMs writing one raw disk corrupts it. Paths are
             // compared on their relative part (after "namespace:"),
             // case-insensitively, since __PATH vs RELPATH spellings differ.
-            auto relPart = [](std::wstring path) {
-                if (path.rfind(L"\\\\", 0) == 0)
-                {
-                    auto colon = path.find(L':');
-                    if (colon != std::wstring::npos) path = path.substr(colon + 1);
-                }
-                for (auto& ch : path) ch = static_cast<wchar_t>(towlower(ch));
-                return path;
+            auto relPart = [](std::wstring const& path) {
+                return hyprv::pure::WmiRelPathLower(path);
             };
             std::vector<std::wstring> inUse;
             try

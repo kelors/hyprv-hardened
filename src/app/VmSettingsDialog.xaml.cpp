@@ -23,20 +23,8 @@
 
 extern void HyprvAppLog(const wchar_t* fmt, ...);
 
-namespace
-{
-    // Hardening: a cleared NumberBox returns NaN, and casting NaN (or an
-    // out-of-range double) to an integer is undefined behaviour — the
-    // garbage was then sent to Hyper-V. Keep the original value instead.
-    template <typename T>
-    T NumOr(double v, T fallback) noexcept
-    {
-        if (std::isnan(v) || v < 0.0 ||
-            v >= static_cast<double>((std::numeric_limits<T>::max)()))
-            return fallback;
-        return static_cast<T>(v);
-    }
-}
+#include "PureHelpers.h"
+using hyprv::pure::NumOr;
 
 using namespace winrt;
 using namespace winrt::Microsoft::UI::Xaml;
@@ -387,49 +375,11 @@ namespace winrt::hyprv_app::implementation
         return s;
     }
 
-    // Parse a trunk "Allowed VLANs" string — comma/semicolon separated tokens,
-    // each an id ("20") or an inclusive range ("1-50"). Out-of-range / garbage
-    // tokens are skipped. Mirrors PowerShell's -AllowedVlanIdList.
+    // Parse a trunk "Allowed VLANs" string — see hyprv::pure::ParseVlanList
+    // (shared + unit-tested in CI).
     static std::vector<uint16_t> ParseVlanList(std::wstring const& text)
     {
-        std::vector<uint16_t> out;
-        std::wstring tok;
-        auto flush = [&](std::wstring t) {
-            size_t a = t.find_first_not_of(L" \t");
-            if (a == std::wstring::npos) return;
-            size_t b = t.find_last_not_of(L" \t");
-            t = t.substr(a, b - a + 1);
-            try
-            {
-                auto dash = t.find(L'-');
-                if (dash != std::wstring::npos)
-                {
-                    int lo = std::stoi(t.substr(0, dash));
-                    int hi = std::stoi(t.substr(dash + 1));
-                    if (lo > hi) std::swap(lo, hi);
-                    // Hardening: clamp to the valid VLAN range BEFORE looping
-                    // (a range like 1-2147483647 used to overflow `x` and spin
-                    // the UI thread forever).
-                    lo = (std::max)(lo, 1);
-                    hi = (std::min)(hi, 4094);
-                    for (int x = lo; x <= hi; ++x)
-                        out.push_back(static_cast<uint16_t>(x));
-                }
-                else
-                {
-                    int x = std::stoi(t);
-                    if (x >= 1 && x <= 4094) out.push_back(static_cast<uint16_t>(x));
-                }
-            }
-            catch (...) { /* skip non-numeric token */ }
-        };
-        for (wchar_t c : text)
-        {
-            if (c == L',' || c == L';') { flush(tok); tok.clear(); }
-            else tok += c;
-        }
-        flush(tok);
-        return out;
+        return hyprv::pure::ParseVlanList(text);
     }
 
     // Build a compact "Advanced" expander (collapsed by default) that hides the

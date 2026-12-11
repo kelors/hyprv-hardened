@@ -1,0 +1,97 @@
+// hyprv-hardened: unit tests for src/shared/PureHelpers.h (no Windows/WinRT
+// needed). Built and run by CI:  cl /std:c++20 /EHsc /W4 /I src\shared tests\pure_tests.cpp
+#include "PureHelpers.h"
+
+#include <cstdio>
+#include <cstdint>
+#include <string>
+#include <vector>
+
+using namespace hyprv::pure;
+
+static int g_failures = 0;
+static int g_checks   = 0;
+
+#define CHECK(cond)                                                          \
+    do {                                                                     \
+        ++g_checks;                                                          \
+        if (!(cond)) { ++g_failures;                                         \
+            std::printf("FAIL %s:%d  %s\n", __FILE__, __LINE__, #cond); }    \
+    } while (0)
+
+static void TestNumOr()
+{
+    const double nan = std::nan("");
+    CHECK(NumOr<uint32_t>(nan, 7u) == 7u);                       // cleared box
+    CHECK(NumOr<uint32_t>(-1.0, 7u) == 7u);                      // negative
+    CHECK(NumOr<uint32_t>(42.0, 7u) == 42u);
+    CHECK(NumOr<uint16_t>(65535.0, 3) == 3);                     // == max -> fallback (>=)
+    CHECK(NumOr<uint16_t>(65534.0, 3) == 65534);
+    CHECK(NumOr<uint64_t>(18446744073709551616.0, 9ull) == 9ull); // 2^64 must not be cast
+    CHECK(NumOr<uint64_t>(4096.0, 9ull) == 4096ull);
+}
+
+static void TestParseVlanList()
+{
+    CHECK(ParseVlanList(L"").empty());
+    CHECK((ParseVlanList(L"10,20; 30") == std::vector<uint16_t>{ 10, 20, 30 }));
+    CHECK((ParseVlanList(L"3-1") == std::vector<uint16_t>{ 1, 2, 3 }));      // reversed range
+    CHECK((ParseVlanList(L"0,4095,5") == std::vector<uint16_t>{ 5 }));       // out of range skipped
+    CHECK(ParseVlanList(L"abc, ,-").empty());                                // garbage skipped
+    // Used to overflow `int` and spin forever: must clamp to 1..4094.
+    auto big = ParseVlanList(L"1-2147483647");
+    CHECK(big.size() == 4094 && big.front() == 1 && big.back() == 4094);
+    CHECK(ParseVlanList(L"99999999999999").empty());                         // stoi overflow
+    CHECK((ParseVlanList(L"4090-5000") == std::vector<uint16_t>{ 4090, 4091, 4092, 4093, 4094 }));
+}
+
+static void TestWmiPaths()
+{
+    CHECK(WmiRelPathLower(L"\\\\HOST\\root\\virtualization\\v2:Msvm_DiskDrive.DeviceID=\"X\"")
+          == L"msvm_diskdrive.deviceid=\"x\"");
+    CHECK(WmiRelPathLower(L"Msvm_DiskDrive.DeviceID=\"X\"") == L"msvm_diskdrive.deviceid=\"x\"");
+    CHECK(WmiRelPathLower(L"\\\\HOST\\root\\virtualization\\v2:Msvm_DiskDrive.DeviceID=\"X\"")
+          == WmiRelPathLower(L"Msvm_DiskDrive.DeviceID=\"x\""));
+}
+
+static void TestInstanceIds()
+{
+    CHECK(SystemIdFromInstanceId(L"Microsoft:ABCD-1234\\83F8638B\\0\\0\\D")
+          == L"abcd-1234");
+    CHECK(SystemIdFromInstanceId(L"Microsoft:ABCD-1234") == L"abcd-1234");
+    CHECK(SystemIdFromInstanceId(L"Other:ABCD").empty());
+    CHECK(SystemIdFromInstanceId(L"").empty());
+}
+
+static void TestCimXml()
+{
+    const std::wstring xml =
+        L"<INSTANCE CLASSNAME=\"Msvm_VirtualHardDiskSettingData\">"
+        L"<PROPERTY NAME=\"Path\" TYPE=\"string\"><VALUE>C:\\VMs\\child.avhdx</VALUE></PROPERTY>"
+        L"<PROPERTY NAME=\"ParentPath\" TYPE=\"string\"><VALUE>C:\\VMs\\base &amp; co.vhdx</VALUE></PROPERTY>"
+        L"<PROPERTY NAME=\"Empty\" TYPE=\"string\"></PROPERTY>"
+        L"<PROPERTY NAME=\"Format\" TYPE=\"uint16\"><VALUE>3</VALUE></PROPERTY>"
+        L"</INSTANCE>";
+    CHECK(CimXmlStringProperty(xml, L"ParentPath") == L"C:\\VMs\\base & co.vhdx");
+    CHECK(CimXmlStringProperty(xml, L"Path") == L"C:\\VMs\\child.avhdx");
+    CHECK(CimXmlStringProperty(xml, L"Empty").empty());     // NULL value
+    CHECK(CimXmlStringProperty(xml, L"Missing").empty());
+    CHECK(XmlUnescape(L"&lt;a&gt; &quot;b&quot; &amp;amp;") == L"<a> \"b\" &amp;");
+}
+
+static void TestNormPath()
+{
+    CHECK(NormPath(L"C:/VMs/Disk.VHDX") == NormPath(L"c:\\vms\\disk.vhdx"));
+}
+
+int main()
+{
+    TestNumOr();
+    TestParseVlanList();
+    TestWmiPaths();
+    TestInstanceIds();
+    TestCimXml();
+    TestNormPath();
+    std::printf("%d checks, %d failures\n", g_checks, g_failures);
+    return g_failures == 0 ? 0 : 1;
+}

@@ -111,13 +111,24 @@ namespace hyprv::app::settings
         // where a number is expected) makes the Json accessors throw; that
         // exception used to escape the constructor and kill the app at every
         // launch. Keep whatever was read so far + defaults for the rest.
+        bool loadedOk = true;
         try { Load(); }
         catch (...)
         {
+            loadedOk = false;
             // The next save would rewrite settings.json without the sections
             // that weren't read: keep a copy of the original first.
             std::wstring backup = m_path.wstring() + L".bad-" + std::to_wstring(GetTickCount64());
             CopyFileW(m_path.c_str(), backup.c_str(), TRUE);
+        }
+        // hyprv-hardened: rotating backups of the last good settings.json
+        // (settings.json.bak = previous launch, .bak.1, .bak.2 = older ones).
+        if (loadedOk && GetFileAttributesW(m_path.c_str()) != INVALID_FILE_ATTRIBUTES)
+        {
+            const std::wstring base = m_path.wstring();
+            MoveFileExW((base + L".bak.1").c_str(), (base + L".bak.2").c_str(), MOVEFILE_REPLACE_EXISTING);
+            MoveFileExW((base + L".bak").c_str(),   (base + L".bak.1").c_str(), MOVEFILE_REPLACE_EXISTING);
+            CopyFileW(base.c_str(), (base + L".bak").c_str(), FALSE);
         }
         g_logEnabledFast.store(m_diagnostics.loggingEnabled);
         m_saveThread = std::thread([this] { SaveLoop(); });

@@ -16,7 +16,8 @@ All notable changes of this fork compared with upstream
     deleting that checkpoint now shows a specific warning, because it would break the clone.
   - **Include the source's checkpoints** (full clone of the current state).
   - **New MAC addresses** (default) or keep them.
-  - **Location**: Hyper-V's default folders, or a folder of your choice (one subfolder per clone).
+  - **Location**: Hyper-V's default folders, or a folder of your choice: `<folder>\<name>` for the
+    clone's files and `<folder>\<name>\Disks` for its disks, like the New VM dialog.
   - **Start the clone** when it's ready.
   - Progress in the title bar. If anything fails, what the clone created is removed; the source
     VM is never modified (except the base checkpoint of a linked clone).

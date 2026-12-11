@@ -86,7 +86,8 @@ jobs:
           Check $r.ok "T2 succeeded ($($r.err))"
           $c = Get-VM -Id $r.id
           Check (@(Get-VMSnapshot -VM $c).Count -eq 1) "T2 checkpoint kept"
-          Check ((Get-VMHardDiskDrive -VM $c).Path -like "$root\dest\c-snaps\*") "T2 disks in the chosen folder"
+          Check ((Get-VMHardDiskDrive -VM $c).Path -like "$root\dest\c-snaps\Disks\*") "T2 disks in <folder>\c-snaps\Disks"
+          Check ($c.Path -like "$root\dest\c-snaps*") "T2 configuration in <folder>\c-snaps"
           Check ((Get-VMNetworkAdapter -VM $c | Where-Object Name -ne 'dyn').MacAddress -eq '00155DAA0001') "T2 static MAC kept"
 
           Write-Host "T3 full clone of a checkpoint"
@@ -119,6 +120,7 @@ jobs:
           $r = Clone @{ sourceId = "$($src.Id)"; name = "c-linked2"; linked = $true; includeSnapshots = $false; newMacs = $true; destination = "$root\dest"; start = $true }
           Check $r.ok "T5 succeeded ($($r.err))"
           Check ((Get-VM -Name "c-linked2").State -eq 'Running') "T5 linked clone of an .avhdx state starts"
+          Check (@(Get-VMHardDiskDrive -VM (Get-VM -Name "c-linked2") | Where-Object { $_.Path -notlike "$root\dest\c-linked2\Disks\*" }).Count -eq 0) "T5 disks in <folder>\c-linked2\Disks"
           Check (@(Get-VMSnapshot -VM $src).Count -eq ($before + 1)) "T5 base checkpoint created"
           Check ((Get-VMSnapshot -VM $src | Where-Object Name -like 'Linked clone base - c-linked2')) "T5 base checkpoint named"
 

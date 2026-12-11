@@ -49,7 +49,7 @@ try {
     if ($o.destination) {
         $cfgRoot = [string]$o.destination
         $dir = Join-Path $cfgRoot $safe
-        $vhdDir = Join-Path $dir 'Virtual Hard Disks'
+        $vhdDir = Join-Path $dir 'Disks'   # same layout as the New VM dialog
     } else {
         $cfgRoot = $vmHost.VirtualMachinePath
         $dir = Join-Path $vmHost.VirtualHardDiskPath $safe

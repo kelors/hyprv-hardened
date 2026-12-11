@@ -70,6 +70,15 @@ jobs:
             $g = [System.Drawing.Graphics]::FromImage($bmp)
             $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
             $bmp.Save("screenshots\$name.png", [System.Drawing.Imaging.ImageFormat]::Png)
+            # Half-size JPEG printed into the log (base64), readable without artifact access.
+            $small = New-Object System.Drawing.Bitmap $bmp, ([int]($b.Width / 2)), ([int]($b.Height / 2))
+            $ms = New-Object System.IO.MemoryStream
+            $small.Save($ms, [System.Drawing.Imaging.ImageFormat]::Jpeg)
+            $b64 = [Convert]::ToBase64String($ms.ToArray())
+            Write-Host "B64BEGIN $name"
+            for ($i = 0; $i -lt $b64.Length; $i += 4000) { Write-Host ("B64 " + $b64.Substring($i, [Math]::Min(4000, $b64.Length - $i))) }
+            Write-Host "B64END $name"
+            $small.Dispose(); $ms.Dispose()
             $g.Dispose(); $bmp.Dispose()
           }
           $p = Start-Process -FilePath "dist\HyprV Hardnd\HyprV Hardnd.exe" -PassThru

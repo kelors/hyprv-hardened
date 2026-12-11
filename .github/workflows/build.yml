@@ -378,6 +378,69 @@ jobs:
                 Write-Host "APP CLONE OK: $($cv.Name) id=$($cv.Id) state=$($cv.State) disks=$((Get-VMHardDiskDrive -VM $cv).Path -join ';')"
               }
             } catch { Write-Host "APP CLONE FAILED: $_"; Get-Content "$env:LOCALAPPDATA\hyprv\hyprv.log" -Tail 30 -ErrorAction SilentlyContinue }
+            # New VM dialog through the app: name + "Store in" -> automatic paths,
+            # a hand edit pins the VM folder, clearing it restores automatic,
+            # empty size = 128 GB, folders created on Create.
+            function ById($id) {
+              $c = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::AutomationIdProperty, $id)
+              return $root.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $c)
+            }
+            function SetVal($id, $v) { (ById $id).GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($v); Start-Sleep -Milliseconds 800 }
+            function GetVal($id) { return (ById $id).GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value }
+            try {
+              $nv = FindByName "New VM"
+              if (-not $nv) { throw "New VM button not found" }
+              ClickAt $nv $false
+              Start-Sleep -Seconds 3
+              if (-not (ById "nameBox")) { throw "New VM dialog not open" }
+              New-Item -ItemType Directory -Force C:\HVTest | Out-Null
+              Write-Host "NEWVM initial: folder='$(GetVal 'vmLocationBox')' disk='$(GetVal 'diskPathBox')'"
+              SetVal "nameBox" "Lab VM"
+              SetVal "vmParentBox" "C:\HVTest"
+              $f = GetVal "vmLocationBox"; $d = GetVal "diskPathBox"
+              Write-Host "NEWVM auto: folder='$f' disk='$d'"
+              if ($f -ne "C:\HVTest\Lab VM" -or $d -ne "C:\HVTest\Lab VM\Disks\Lab VM.vhdx") { throw "auto paths wrong" }
+              SetVal "vmLocationBox" "D:\Other"
+              $d2 = GetVal "diskPathBox"; Write-Host "NEWVM pinned folder: disk='$d2'"
+              if ($d2 -ne "D:\Other\Disks\Lab VM.vhdx") { throw "disk path did not follow the edited folder" }
+              SetVal "nameBox" "Lab VM 2"
+              if ((GetVal "vmLocationBox") -ne "D:\Other") { throw "edited folder was overwritten" }
+              SetVal "vmLocationBox" ""
+              SetVal "nameBox" "Lab VM"
+              $f = GetVal "vmLocationBox"; $d = GetVal "diskPathBox"
+              Write-Host "NEWVM after clearing: folder='$f' disk='$d'"
+              if ($f -ne "C:\HVTest\Lab VM") { throw "clearing did not restore automatic" }
+              [W32b]::SetCursorPos(5, 5) | Out-Null
+              $bmp = New-Object System.Drawing.Bitmap $w, $hh
+              $g = [System.Drawing.Graphics]::FromImage($bmp)
+              $g.CopyFromScreen($r.L, $r.T, 0, 0, (New-Object System.Drawing.Size $w, $hh))
+              $bmp.Save("screenshots\newvm-dialog.png", [System.Drawing.Imaging.ImageFormat]::Png)
+              $g.Dispose(); $bmp.Dispose()
+              $b64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes("screenshots\newvm-dialog.png"))
+              Write-Host "PNGBEGIN newvm-dialog"
+              for ($i = 0; $i -lt $b64.Length; $i += 4000) { Write-Host ("PNG " + $b64.Substring($i, [Math]::Min(4000, $b64.Length - $i))) }
+              Write-Host "PNGEND newvm-dialog"
+              $btnCond = New-Object System.Windows.Automation.AndCondition(
+                (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::NameProperty, "Create")),
+                (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button)))
+              $btn = $root.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $btnCond)
+              if (-not $btn) { throw "Create button not found" }
+              $btn.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+              $deadline = (Get-Date).AddMinutes(2)
+              while (-not (Get-VM -Name "Lab VM" -ErrorAction SilentlyContinue) -and (Get-Date) -lt $deadline) { Start-Sleep -Seconds 2 }
+              $nvm = Get-VM -Name "Lab VM" -ErrorAction SilentlyContinue
+              if (-not $nvm) { throw "the VM did not appear" }
+              $vhd = (Get-VMHardDiskDrive -VM $nvm).Path
+              $size = (Get-VHD $vhd).Size / 1GB
+              Write-Host "NEWVM created: path=$($nvm.Path) cfg=$($nvm.ConfigurationLocation) vhd=$vhd size=${size}GB"
+              Get-ChildItem -Recurse "C:\HVTest\Lab VM" -Name | ForEach-Object { Write-Host "  tree: $_" }
+              if ($nvm.Path -ne "C:\HVTest\Lab VM" -or $vhd -ne "C:\HVTest\Lab VM\Disks\Lab VM.vhdx" -or $size -ne 128) { throw "unexpected layout" }
+              Start-Sleep -Seconds 2
+              $sj = Get-Content "$dir\settings.json" -Raw -ErrorAction SilentlyContinue
+              if ($sj -notmatch 'newVmLocation') { Write-Host "NEWVM warn: newVmLocation not saved yet" } else { Write-Host "NEWVM location remembered" }
+              Write-Host "NEWVM OK"
+            } catch { Write-Host "NEWVM FAILED: $_"; Get-Content "$env:LOCALAPPDATA\hyprv\hyprv.log" -Tail 30 -ErrorAction SilentlyContinue }
+            try { Get-VM -Name "Lab VM" -ErrorAction Stop | Remove-VM -Force } catch {}
             Stop-Process -Id $p.Id -Force
           } finally {
             Set-ItemProperty $cn -Name ComputerName -Value $oldName

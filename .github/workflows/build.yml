@@ -292,7 +292,7 @@ jobs:
           $dir = "$env:LOCALAPPDATA\hyprv"
           New-Item -ItemType Directory -Force $dir | Out-Null
           Remove-Item "$dir\settings.json*" -Force -ErrorAction SilentlyContinue
-          '{ "general": { "language": "en", "checkForUpdates": false }, "appearance": { "theme": "dark" }, "window": { "railVisible": true, "flyoutVisible": true } }' | Set-Content "$dir\settings.json" -Encoding utf8
+          '{ "general": { "language": "en", "checkForUpdates": false }, "diagnostics": { "loggingEnabled": true }, "appearance": { "theme": "dark" }, "window": { "railVisible": true, "flyoutVisible": true } }' | Set-Content "$dir\settings.json" -Encoding utf8
           try {
             $p = Start-Process -FilePath "dist\HyprV Hardnd\HyprV Hardnd.exe" -PassThru
             Start-Sleep -Seconds 15
@@ -333,12 +333,58 @@ jobs:
             Write-Host "PNGBEGIN readme ${w}x${hh}"
             for ($i = 0; $i -lt $b64.Length; $i += 4000) { Write-Host ("PNG " + $b64.Substring($i, [Math]::Min(4000, $b64.Length - $i))) }
             Write-Host "PNGEND readme"
+
+            # End-to-end clone through the app: right-click the VM in the left list,
+            # "Clone...", screenshot the dialog, click "Clone", wait for the new VM.
+            function FindByName($n) {
+              $c = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::NameProperty, $n)
+              return $root.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $c)
+            }
+            function ClickAt($el, $right) {
+              $rc = $el.Current.BoundingRectangle
+              [W32b]::SetCursorPos([int]($rc.X + $rc.Width / 2), [int]($rc.Y + $rc.Height / 2)) | Out-Null
+              if ($right) { [W32b]::mouse_event(0x0008, 0, 0, 0, 0); [W32b]::mouse_event(0x0010, 0, 0, 0, 0) }
+              else { [W32b]::mouse_event(0x0002, 0, 0, 0, 0); [W32b]::mouse_event(0x0004, 0, 0, 0, 0) }
+            }
+            try {
+              if ($hits.Count -gt 0) {
+                ClickAt $hits[0] $true                     # rail item -> context menu
+                Start-Sleep -Seconds 2
+                $mi = FindByName ("Clone" + [char]0x2026)
+                if (-not $mi) { throw "Clone menu item not found" }
+                $mi.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+                Start-Sleep -Seconds 3
+                [W32b]::SetCursorPos(5, 5) | Out-Null
+                $bmp = New-Object System.Drawing.Bitmap $w, $hh
+                $g = [System.Drawing.Graphics]::FromImage($bmp)
+                $g.CopyFromScreen($r.L, $r.T, 0, 0, (New-Object System.Drawing.Size $w, $hh))
+                $bmp.Save("screenshots\clone-dialog.png", [System.Drawing.Imaging.ImageFormat]::Png)
+                $g.Dispose(); $bmp.Dispose()
+                $b64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes("screenshots\clone-dialog.png"))
+                Write-Host "PNGBEGIN clone-dialog"
+                for ($i = 0; $i -lt $b64.Length; $i += 4000) { Write-Host ("PNG " + $b64.Substring($i, [Math]::Min(4000, $b64.Length - $i))) }
+                Write-Host "PNGEND clone-dialog"
+                $btnCond = New-Object System.Windows.Automation.AndCondition(
+                  (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::NameProperty, "Clone")),
+                  (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button)))
+                $btn = $root.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $btnCond)
+                if (-not $btn) { throw "Clone button not found" }
+                $btn.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+                $deadline = (Get-Date).AddMinutes(4)
+                while (-not (Get-VM -Name "Windows 11 (example) - Clone" -ErrorAction SilentlyContinue) -and (Get-Date) -lt $deadline) { Start-Sleep -Seconds 3 }
+                $cv = Get-VM -Name "Windows 11 (example) - Clone" -ErrorAction SilentlyContinue
+                if (-not $cv) { throw "the clone did not appear" }
+                Start-Sleep -Seconds 10
+                Write-Host "APP CLONE OK: $($cv.Name) id=$($cv.Id) state=$($cv.State) disks=$((Get-VMHardDiskDrive -VM $cv).Path -join ';')"
+              }
+            } catch { Write-Host "APP CLONE FAILED: $_"; Get-Content "$env:LOCALAPPDATA\hyprv\hyprv.log" -Tail 30 -ErrorAction SilentlyContinue }
             Stop-Process -Id $p.Id -Force
           } finally {
             Set-ItemProperty $cn -Name ComputerName -Value $oldName
             Remove-Item "$dir\settings.json*" -Force -ErrorAction SilentlyContinue
             try { Get-VM -Name "Windows 11 (example)" -ErrorAction Stop | Stop-VM -TurnOff -Force -ErrorAction SilentlyContinue } catch {}
-            try { Get-VM -Name "Windows 11 (example)" -ErrorAction Stop | Remove-VM -Force } catch {}
+            try { Get-VM -Name "Windows 11 (example)*" -ErrorAction Stop | Stop-VM -TurnOff -Force -ErrorAction SilentlyContinue } catch {}
+            try { Get-VM -Name "Windows 11 (example)*" -ErrorAction Stop | Remove-VM -Force } catch {}
           }
 
       - uses: actions/upload-artifact@v7

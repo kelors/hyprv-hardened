@@ -99,7 +99,26 @@ jobs:
           if ($p.HasExited) { throw "French UI: HyprV Hardnd.exe exited early with code $($p.ExitCode)" }
           Write-Host "French UI: still running after 15 s - OK"
           try { Shot "french" } catch { Write-Host "screenshot failed: $_" }
-          Stop-Process -Id $p.Id -Force
+          # Open the Settings tab (UI Automation click on the title-bar button), then
+          # ask the window to close: the first-close question should appear.
+          try {
+            Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+            $root = [System.Windows.Automation.AutomationElement]::RootElement
+            $cond = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ProcessIdProperty, $p.Id)
+            $win = $root.FindFirst([System.Windows.Automation.TreeScope]::Children, $cond)
+            $all = $win.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition)
+            $btn = $null
+            foreach ($e in $all) { if ($e.Current.AutomationId -eq 'settingsBtn') { $btn = $e } }
+            if ($btn) {
+              $btn.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+              Start-Sleep -Seconds 3
+              Shot "french-settings"
+            } else { Write-Host "settings button not found" }
+            $p.CloseMainWindow() | Out-Null
+            Start-Sleep -Seconds 3
+            Shot "french-close"
+          } catch { Write-Host "UI automation failed: $_" }
+          Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
 
       - uses: actions/upload-artifact@v7
         if: always()

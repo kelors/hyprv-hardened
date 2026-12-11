@@ -427,9 +427,13 @@ jobs:
               if (-not $btn) { throw "Create button not found" }
               $btn.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
               $deadline = (Get-Date).AddMinutes(2)
-              while (-not (Get-VM -Name "Lab VM" -ErrorAction SilentlyContinue) -and (Get-Date) -lt $deadline) { Start-Sleep -Seconds 2 }
+              while (-not (Get-VM -Name "Lab VM" -ErrorAction SilentlyContinue | Get-VMHardDiskDrive -ErrorAction SilentlyContinue) -and (Get-Date) -lt $deadline) { Start-Sleep -Seconds 2 }
+              Start-Sleep -Seconds 5
               $nvm = Get-VM -Name "Lab VM" -ErrorAction SilentlyContinue
               if (-not $nvm) { throw "the VM did not appear" }
+              $mem = Get-VMMemory -VM $nvm
+              Write-Host "NEWVM memory: startup=$($mem.Startup / 1MB)MB dynamic=$($mem.DynamicMemoryEnabled) vNUMA=$((Get-VM -Name 'Lab VM').VirtualNumaEnabled)"
+              if ($mem.Startup -ne 2048MB -or -not $mem.DynamicMemoryEnabled) { throw "memory settings not applied" }
               $vhd = (Get-VMHardDiskDrive -VM $nvm).Path
               $size = (Get-VHD $vhd).Size / 1GB
               Write-Host "NEWVM created: path=$($nvm.Path) cfg=$($nvm.ConfigurationLocation) vhd=$vhd size=${size}GB"

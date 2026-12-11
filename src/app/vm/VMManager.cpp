@@ -2467,6 +2467,12 @@ namespace hyprv::app::vm
             hyprv::wmi::WmiObject ssd(m_scope.get(), inst);
             ssd.Set(L"ElementName", cfg.name);
             ssd.Set(L"VirtualSystemSubType", subType);
+            // HyprV Hardnd: Hyper-V refuses dynamic memory while virtual NUMA
+            // is on ("the features are mutually exclusive"), and recent hosts
+            // (seen on Windows Server 2025) define new VMs with it on — the
+            // memory settings were then silently not applied.
+            if (cfg.dynamicMemory)
+                ssd.Set(L"VirtualNumaEnabled", false);
             // Custom VM location ("store the virtual machine in a different
             // location"): config + checkpoints + smart-paging file all root
             // here. Verified — DefineSystem honors these and auto-creates the

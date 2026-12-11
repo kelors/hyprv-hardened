@@ -15,6 +15,7 @@
 
 #include <atlbase.h>
 #include <shobjidl.h>
+#include <shlobj.h>   // SHCreateDirectoryExW
 
 #include <chrono>
 #include <cmath>
@@ -219,32 +220,66 @@ namespace winrt::hyprv_app::implementation
         try { m_defaultVhdDir = hyprv::app::vm::VMManager::Instance().GetDefaultVhdDirectory(); }
         catch (...) {}
 
-        // Pre-fill the (disabled) custom-location box with the host default so
-        // checking the box reveals an editable starting point.
-        std::wstring defaultVmDir;
-        try { defaultVmDir = hyprv::app::vm::VMManager::Instance().GetDefaultVmDirectory(); }
-        catch (...) {}
-        if (auto box = vmLocationBox(); box && !defaultVmDir.empty())
-            box.Text(winrt::hstring{ defaultVmDir });
+        // HyprV Hardnd: start from the location used last time (if it still
+        // exists); empty = Hyper-V's default folders, as before.
+        std::wstring lastLoc = hyprv::app::settings::Settings::Instance().NewVmLocation();
+        DWORD la = lastLoc.empty() ? INVALID_FILE_ATTRIBUTES : GetFileAttributesW(lastLoc.c_str());
+        if (auto box = vmParentBox(); box && la != INVALID_FILE_ATTRIBUTES && (la & FILE_ATTRIBUTE_DIRECTORY))
+            SetBoxText(box, lastLoc);
+        OnGenerationChanged(nullptr, nullptr);   // size placeholder for the generation
 
         RefreshAutoDiskPath();
         UpdateDiskPanels();
     }
 
-    void NewVmDialog::OnCustomLocationToggled(
-        Windows::Foundation::IInspectable const&,
-        Microsoft::UI::Xaml::RoutedEventArgs const&)
+    std::wstring NewVmDialog::EffectiveName()
     {
-        bool on = CheckBoxOn(customLocationCheck());
-        if (auto box = vmLocationBox())    box.IsEnabled(on);
-        if (auto btn = vmLocationBrowse()) btn.IsEnabled(on);
+        std::wstring n = nameBox() ? Trim(std::wstring{ nameBox().Text() }) : std::wstring{};
+        if (n.empty() && nameBox()) n = Trim(std::wstring{ nameBox().PlaceholderText() });
+        return n;
+    }
+
+    void NewVmDialog::SetBoxText(Microsoft::UI::Xaml::Controls::TextBox const& box, std::wstring const& text)
+    {
+        if (!box) return;
+        if (box == vmLocationBox()) m_autoVmFolder = text;
+        else if (box == diskPathBox()) m_autoDiskPath = text;
+        if (std::wstring{ box.Text() } != text) box.Text(winrt::hstring{ text });
+    }
+
+    void NewVmDialog::OnParentChanged(Windows::Foundation::IInspectable const&,
+                                      Microsoft::UI::Xaml::Controls::TextChangedEventArgs const&)
+    {
+        RefreshAutoDiskPath();
+    }
+
+    void NewVmDialog::OnVmFolderChanged(Windows::Foundation::IInspectable const&,
+                                        Microsoft::UI::Xaml::Controls::TextChangedEventArgs const&)
+    {
+        // A hand edit pins the folder; clearing it goes back to automatic.
+        if (vmLocationBox())
+        {
+            std::wstring t = Trim(std::wstring{ vmLocationBox().Text() });
+            m_userSetVmFolder = !t.empty() && t != m_autoVmFolder;
+        }
+        RefreshAutoDiskPath();
+    }
+
+    void NewVmDialog::OnDiskPathChanged(Windows::Foundation::IInspectable const&,
+                                        Microsoft::UI::Xaml::Controls::TextChangedEventArgs const&)
+    {
+        if (diskPathBox())
+        {
+            std::wstring t = Trim(std::wstring{ diskPathBox().Text() });
+            m_userSetDiskPath = !t.empty() && t != m_autoDiskPath;
+        }
     }
 
     void NewVmDialog::OnBrowseVmLocation(Windows::Foundation::IInspectable const&,
                                          Microsoft::UI::Xaml::RoutedEventArgs const&)
     {
         if (auto p = PickFolder(TR(L"Choose where to store the virtual machine")))
-            if (auto box = vmLocationBox()) box.Text(winrt::hstring{ *p });
+            if (auto box = vmParentBox()) box.Text(winrt::hstring{ *p });
     }
 
     void NewVmDialog::UpdateDiskPanels()
@@ -256,18 +291,37 @@ namespace winrt::hyprv_app::implementation
             p.Visibility(mode == 1 ? Visibility::Visible : Visibility::Collapsed);
     }
 
+    // HyprV Hardnd: <location>\<name> for the VM, <VM folder>\Disks\<name>.vhdx
+    // for its disk. No location = Hyper-V's default folders (as before). A path
+    // the user edited (or browsed to) stops following; clearing it resumes.
     void NewVmDialog::RefreshAutoDiskPath()
     {
-        // Only auto-fill while the user hasn't taken over the path, the create
-        // mode is active, and we know the host's default VHD directory.
-        if (m_userSetDiskPath) return;
-        auto box = diskPathBox();
-        if (!box) return;
-        std::wstring name = nameBox() ? Trim(std::wstring{ nameBox().Text() }) : std::wstring{};
-        std::wstring path = (name.empty() || m_defaultVhdDir.empty())
-            ? std::wstring{}
-            : JoinVhdPath(m_defaultVhdDir, name);
-        box.Text(winrt::hstring{ path });
+        const std::wstring name = EffectiveName();
+        const std::wstring file = SanitizeFileName(name);
+        if (!m_userSetVmFolder)
+        {
+            std::wstring parent = vmParentBox() ? Trim(std::wstring{ vmParentBox().Text() }) : std::wstring{};
+            std::wstring folder;
+            if (!parent.empty() && !file.empty())
+            {
+                if (parent.back() != L'\\' && parent.back() != L'/') parent.push_back(L'\\');
+                folder = parent + file;
+            }
+            SetBoxText(vmLocationBox(), folder);
+        }
+        if (!m_userSetDiskPath)
+        {
+            std::wstring folder = vmLocationBox() ? Trim(std::wstring{ vmLocationBox().Text() }) : std::wstring{};
+            std::wstring path;
+            if (!folder.empty())
+            {
+                if (folder.back() != L'\\' && folder.back() != L'/') folder.push_back(L'\\');
+                path = JoinVhdPath(folder + L"Disks", name);
+            }
+            else if (!m_defaultVhdDir.empty())
+                path = JoinVhdPath(m_defaultVhdDir, name);
+            SetBoxText(diskPathBox(), path);
+        }
     }
 
     void NewVmDialog::ShowError(std::wstring const& message)
@@ -315,6 +369,12 @@ namespace winrt::hyprv_app::implementation
             if (!gen2) cb.IsChecked(false);
             cb.IsEnabled(gen2);
         }
+        // HyprV Hardnd: the default size is shown as a placeholder and used when
+        // the box is left empty. 127 GB is Hyper-V's historical default (old IDE
+        // disk limit) — kept for Generation 1, which boots from IDE; Generation 2
+        // (SCSI) gets a round 128 GB.
+        if (auto box = diskSizeBox())
+            box.PlaceholderText(gen2 ? L"128" : L"127");
     }
 
     void NewVmDialog::OnDiskModeChanged(
@@ -369,7 +429,7 @@ namespace winrt::hyprv_app::implementation
         if (auto bar = errorBar()) bar.IsOpen(false);
 
         // ---- Snapshot every input on the UI thread up front. ----
-        std::wstring name = nameBox() ? Trim(std::wstring{ nameBox().Text() }) : std::wstring{};
+        std::wstring name = EffectiveName();   // empty box = the placeholder name
         int generation = (genCombo() && genCombo().SelectedIndex() == 1) ? 1 : 2;
 
         double memv = memBox() ? memBox().Value() : 2048.0;
@@ -392,9 +452,9 @@ namespace winrt::hyprv_app::implementation
         std::wstring isoPath = isoBox() ? Trim(std::wstring{ isoBox().Text() }) : std::wstring{};
 
         // Custom VM location — only when the checkbox is on.
-        std::wstring vmStoragePath;
-        if (CheckBoxOn(customLocationCheck()) && vmLocationBox())
-            vmStoragePath = Trim(std::wstring{ vmLocationBox().Text() });
+        // HyprV Hardnd: the VM folder (automatic "<location>\<name>", or edited);
+        // empty = Hyper-V's default folder.
+        std::wstring vmStoragePath = vmLocationBox() ? Trim(std::wstring{ vmLocationBox().Text() }) : std::wstring{};
 
         hyprv::app::vm::VMManager::NewVmConfig cfg;
         cfg.name            = name;
@@ -413,16 +473,15 @@ namespace winrt::hyprv_app::implementation
             err = TR(L"A virtual TPM requires a Generation 2 virtual machine.");
         if (name.empty())
             err = TR(L"Enter a name for the virtual machine.");
-        else if (CheckBoxOn(customLocationCheck()) && vmStoragePath.empty())
-            err = TR(L"Choose a folder for the virtual machine, or uncheck \"store in a different location\".");
 
         if (err.empty())
         {
             if (diskMode == 0)   // create new
             {
                 cfg.diskMode = hyprv::app::vm::VMManager::NewVmConfig::Disk::CreateNew;
-                double gv = diskSizeBox() ? diskSizeBox().Value() : 0.0;
-                uint64_t gb = std::isnan(gv) ? 0ull : static_cast<uint64_t>(gv);
+                double gv = diskSizeBox() ? diskSizeBox().Value() : std::nan("");
+                // Empty box = the default shown as placeholder (128 / 127 GB).
+                uint64_t gb = std::isnan(gv) ? (generation == 2 ? 128ull : 127ull) : static_cast<uint64_t>(gv);
                 cfg.newVhdSizeBytes = gb * 1024ull * 1024ull * 1024ull;
                 cfg.dynamicVhd = CheckBoxOn(diskDynamicCheck());
                 std::wstring p = diskPathBox() ? Trim(std::wstring{ diskPathBox().Text() })
@@ -467,6 +526,20 @@ namespace winrt::hyprv_app::implementation
         co_await ResumeOnDispatcher{ dq };
 
         // CreateVM uses m_scope (UI STA), so it must run on this thread.
+        // HyprV Hardnd: create the VM folder and the disk's folder ("...\Disks").
+        std::vector<std::wstring> createdDirs;
+        auto ensureDir = [&createdDirs](std::wstring dir) {
+            while (!dir.empty() && (dir.back() == L'\\' || dir.back() == L'/')) dir.pop_back();
+            if (dir.empty() || GetFileAttributesW(dir.c_str()) != INVALID_FILE_ATTRIBUTES) return;
+            if (SHCreateDirectoryExW(nullptr, dir.c_str(), nullptr) == ERROR_SUCCESS) createdDirs.push_back(dir);
+        };
+        if (!cfg.vmStoragePath.empty()) ensureDir(cfg.vmStoragePath);
+        if (cfg.diskMode == hyprv::app::vm::VMManager::NewVmConfig::Disk::CreateNew && !cfg.vhdPath.empty())
+        {
+            size_t cut = cfg.vhdPath.find_last_of(L"\\/");
+            if (cut != std::wstring::npos) ensureDir(cfg.vhdPath.substr(0, cut));
+        }
+
         std::wstring guid = hyprv::app::vm::VMManager::Instance().CreateVM(cfg);
 
         // Wait for a poll cycle off the UI thread so the new VM is in the cache
@@ -480,6 +553,8 @@ namespace winrt::hyprv_app::implementation
 
         if (guid.empty())
         {
+            // Remove the folders this attempt created, if they stayed empty.
+            for (auto it = createdDirs.rbegin(); it != createdDirs.rend(); ++it) RemoveDirectoryW(it->c_str());
             ShowError(TR(L"Couldn't create the virtual machine. See the log for details."));
             args.Cancel(true);
             deferral.Complete();
@@ -487,6 +562,8 @@ namespace winrt::hyprv_app::implementation
         }
 
         HyprvAppLog(L"[newvm-dlg] created guid=%s name=%s", guid.c_str(), name.c_str());
+        if (vmParentBox())   // remembered for the next new VM
+            hyprv::app::settings::Settings::Instance().SetNewVmLocation(Trim(std::wstring{ vmParentBox().Text() }));
         m_createdGuid = guid;
         m_createdName = name;
         if (cfg.enableTpm)

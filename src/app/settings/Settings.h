@@ -63,6 +63,8 @@ namespace hyprv::app::settings
         int closeAction = 0;
         // Interface language: 0 = Windows language, 1 = English, 2 = French.
         int language = 0;
+        // Last "Store in" folder chosen in the New VM dialog (empty = Hyper-V defaults).
+        std::wstring newVmLocation;
     };
 
     // VM debugger launch — a niche feature (gated by `enabled`, off by
@@ -267,6 +269,8 @@ namespace hyprv::app::settings
         std::wstring SkippedUpdateTag() const;
         int  CloseAction() const;
         int  Language() const;
+        std::wstring NewVmLocation() const;
+        void SetNewVmLocation(std::wstring const& path);
         void SetLanguage(int lang);
         void SetCloseAction(int action);
         void SetSkippedUpdateTag(std::wstring const& tag);

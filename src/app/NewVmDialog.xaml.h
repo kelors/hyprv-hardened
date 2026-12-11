@@ -46,10 +46,14 @@ namespace winrt::hyprv_app::implementation
                                   Microsoft::UI::Xaml::RoutedEventArgs const&);
         void OnBrowseIso(Windows::Foundation::IInspectable const&,
                          Microsoft::UI::Xaml::RoutedEventArgs const&);
-        // "Store the VM in a different location" — enable/disable the folder
-        // row to match the checkbox.
-        void OnCustomLocationToggled(Windows::Foundation::IInspectable const&,
-                                     Microsoft::UI::Xaml::RoutedEventArgs const&);
+        // HyprV Hardnd: location -> "<location>\<name>" + "...\Disks\<name>.vhdx",
+        // filled automatically; a field the user edits stops following.
+        void OnParentChanged(Windows::Foundation::IInspectable const&,
+                             Microsoft::UI::Xaml::Controls::TextChangedEventArgs const&);
+        void OnVmFolderChanged(Windows::Foundation::IInspectable const&,
+                               Microsoft::UI::Xaml::Controls::TextChangedEventArgs const&);
+        void OnDiskPathChanged(Windows::Foundation::IInspectable const&,
+                               Microsoft::UI::Xaml::Controls::TextChangedEventArgs const&);
         void OnBrowseVmLocation(Windows::Foundation::IInspectable const&,
                                 Microsoft::UI::Xaml::RoutedEventArgs const&);
 
@@ -77,6 +81,15 @@ namespace winrt::hyprv_app::implementation
         // True once the user manually edits or browses the new-disk path — stops
         // the name->path auto-fill from clobbering their choice.
         bool m_userSetDiskPath = false;
+        bool m_userSetVmFolder = false;
+        // Last value the code wrote in each auto path box. TextChanged is raised
+        // asynchronously in WinUI, so "is this a user edit?" = "does the box
+        // differ from what we wrote?".
+        std::wstring m_autoVmFolder;
+        std::wstring m_autoDiskPath;
+        // Name used for folders/files: the typed name, or the placeholder.
+        std::wstring EffectiveName();
+        void SetBoxText(Microsoft::UI::Xaml::Controls::TextBox const& box, std::wstring const& text);
 
         // Filled on a successful create.
         std::wstring m_createdGuid;

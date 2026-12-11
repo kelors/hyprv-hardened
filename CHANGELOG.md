@@ -26,6 +26,19 @@ All notable changes of this fork compared with upstream
 - Note: the clone keeps the same guest system (computer name, Windows identity); generalize
   Windows guests with Sysprep if clones share a network or a domain.
 
+### Changed — New VM dialog
+- **Folders from the VM name.** Choose where to store the VM (*Store in*); the dialog fills in
+  *VM folder* = `<location>\<name>` (configuration, checkpoints) and the disk file
+  `<location>\<name>\Disks\<name>.vhdx`. Both folders are created when you click *Create*
+  (and removed again if creation fails while they're still empty). Both paths stay editable:
+  a path you change stops following the name; clear it to go back to automatic. The location is
+  remembered for the next VM; left empty, Hyper-V's default folders are used as before.
+- Sections reordered (name → location → memory/processor → storage → network → install media)
+  and shown as cards, like the home page, so they no longer blend together.
+- Disk size: the default is a placeholder (greyed, replaced by what you type) instead of a
+  pre-filled value, and it is **128 GB** for Generation 2 (127 GB kept for Generation 1, see the
+  IDE limit Hyper-V's 127 GB default comes from). An empty name uses the placeholder name.
+
 ## [v1.7.0-hardened] - 2026-12-11
 
 ### Added

@@ -32,7 +32,15 @@
         <Style x:Key="SectionTitle" TargetType="TextBlock">
             <Setter Property="FontSize" Value="14" />
             <Setter Property="FontWeight" Value="SemiBold" />
-            <Setter Property="Margin" Value="0,12,0,6" />
+            <Setter Property="Margin" Value="0,0,0,8" />
+        </Style>
+        <!-- HyprV Hardnd: one card per section, like the home page. -->
+        <Style x:Key="SectionCard" TargetType="Border">
+            <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}" />
+            <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="14,10,14,12" />
         </Style>
         <Style x:Key="FieldLabel" TargetType="TextBlock">
             <Setter Property="FontSize" Value="12" />
@@ -86,283 +94,255 @@
                           VerticalScrollBarVisibility="Auto"
                           HorizontalScrollMode="Disabled"
                           HorizontalScrollBarVisibility="Disabled">
-                <StackPanel Spacing="2" Padding="2,0,12,8">
-
-                    <!-- NAME + GENERATION -->
-                    <TextBlock Text="Name and generation"
-                               Style="{StaticResource SectionTitle}"
-                               Margin="0,0,0,6" />
-                    <Grid ColumnSpacing="8" RowSpacing="6">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="150" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                        </Grid.RowDefinitions>
-
-                        <TextBlock Grid.Row="0" Grid.Column="0" Text="Name"
-                                   Style="{StaticResource FieldLabel}" />
-                        <TextBox Grid.Row="0" Grid.Column="1"
-                                 x:Name="nameBox"
-                                 FontSize="12" MinHeight="28"
-                                 PlaceholderText="New virtual machine"
-                                 TextChanged="OnNameChanged" />
-
-                        <TextBlock Grid.Row="1" Grid.Column="0" Text="Generation"
-                                   Style="{StaticResource FieldLabel}" />
-                        <ComboBox Grid.Row="1" Grid.Column="1"
-                                  x:Name="genCombo"
-                                  FontSize="12" MinHeight="28"
-                                  HorizontalAlignment="Left" Width="240"
-                                  SelectedIndex="0"
-                                  SelectionChanged="OnGenerationChanged">
-                            <ComboBoxItem Content="Generation 2" />
-                            <ComboBoxItem Content="Generation 1" />
-                        </ComboBox>
-
-                        <!-- hyprv-hardened: virtual TPM (Gen 2 only), same row
-                             layout as "Dynamic memory". -->
-                        <TextBlock Grid.Row="2" Grid.Column="0" Text="Virtual TPM"
-                                   Style="{StaticResource FieldLabel}" />
-                        <CheckBox Grid.Row="2" Grid.Column="1"
-                                  x:Name="tpmCheck"
-                                  IsChecked="False"
-                                  Content="Enable TPM (e.g. required by Windows 11)"
-                                  FontSize="12" MinHeight="26"
-                                  VerticalAlignment="Center"
-                                  ToolTipService.ToolTip="Generation 2 only. Hyper-V protects the TPM with a key stored on this host." />
-                    </Grid>
-                    <TextBlock Style="{StaticResource HintText}"
-                               Text="Generation 2 uses UEFI firmware with Secure Boot and suits modern 64-bit guests (a virtual TPM is Generation 2 only). Generation 1 uses legacy BIOS for older operating systems. This cannot be changed later." />
-
-                    <!-- MEMORY + PROCESSOR -->
-                    <TextBlock Text="Memory and processor"
-                               Style="{StaticResource SectionTitle}" />
-                    <Grid ColumnSpacing="8" RowSpacing="6">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="150" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                        </Grid.RowDefinitions>
-
-                        <TextBlock Grid.Row="0" Grid.Column="0" Text="Startup memory (MB)"
-                                   Style="{StaticResource FieldLabel}" />
-                        <StackPanel Grid.Row="0" Grid.Column="1"
-                                    Orientation="Horizontal" Spacing="8">
-                            <NumberBox x:Name="memBox"
-                                       Value="2048" Minimum="32" Maximum="1048576"
-                                       SpinButtonPlacementMode="Inline"
-                                       SmallChange="256" LargeChange="1024"
-                                       FontSize="12" MinHeight="28"
-                                       Width="240" />
-                            <!-- Quick-pick: selecting a common amount fills the
-                                 box (Tag = MB). Saves the GB->MB mental math. -->
-                            <ComboBox x:Name="memPresetCombo"
-                                      PlaceholderText="Preset"
-                                      FontSize="12" MinHeight="28" Width="120"
-                                      VerticalAlignment="Center"
-                                      SelectionChanged="OnMemoryPresetChanged">
-                                <ComboBoxItem Content="1 GB"  Tag="1024" />
-                                <ComboBoxItem Content="2 GB"  Tag="2048" />
-                                <ComboBoxItem Content="4 GB"  Tag="4096" />
-                                <ComboBoxItem Content="8 GB"  Tag="8192" />
-                                <ComboBoxItem Content="16 GB" Tag="16384" />
-                                <ComboBoxItem Content="32 GB" Tag="32768" />
-                            </ComboBox>
+                <!-- HyprV Hardnd: each section is a card (same look as the home
+                     page), in the order the choices are made: name, where it's
+                     stored, hardware, disk, network, install media. -->
+                <StackPanel Spacing="10" Padding="2,0,12,8">
+                    <Border Style="{StaticResource SectionCard}">
+                        <StackPanel Spacing="2">
+                            <TextBlock Text="Name and generation" Style="{StaticResource SectionTitle}" />
+                            <Grid ColumnSpacing="8" RowSpacing="6">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="150" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+                                <TextBlock Grid.Row="0" Grid.Column="0" Text="Name" Style="{StaticResource FieldLabel}" />
+                                <TextBox Grid.Row="0" Grid.Column="1" x:Name="nameBox"
+                                         FontSize="12" MinHeight="28"
+                                         PlaceholderText="New virtual machine"
+                                         TextChanged="OnNameChanged" />
+                                <TextBlock Grid.Row="1" Grid.Column="0" Text="Generation" Style="{StaticResource FieldLabel}" />
+                                <ComboBox Grid.Row="1" Grid.Column="1" x:Name="genCombo"
+                                          FontSize="12" MinHeight="28"
+                                          HorizontalAlignment="Left" Width="240"
+                                          SelectedIndex="0"
+                                          SelectionChanged="OnGenerationChanged">
+                                    <ComboBoxItem Content="Generation 2" />
+                                    <ComboBoxItem Content="Generation 1" />
+                                </ComboBox>
+                                <TextBlock Grid.Row="2" Grid.Column="0" Text="Virtual TPM" Style="{StaticResource FieldLabel}" />
+                                <CheckBox Grid.Row="2" Grid.Column="1" x:Name="tpmCheck"
+                                          IsChecked="False"
+                                          Content="Enable TPM (e.g. required by Windows 11)"
+                                          FontSize="12" MinHeight="26" VerticalAlignment="Center"
+                                          ToolTipService.ToolTip="Generation 2 only. Hyper-V protects the TPM with a key stored on this host." />
+                            </Grid>
+                            <TextBlock Style="{StaticResource HintText}"
+                                       Text="Generation 2 uses UEFI firmware with Secure Boot and suits modern 64-bit guests (a virtual TPM is Generation 2 only). Generation 1 uses legacy BIOS for older operating systems. This cannot be changed later." />
                         </StackPanel>
+                    </Border>
 
-                        <TextBlock Grid.Row="1" Grid.Column="0" Text="Dynamic memory"
-                                   Style="{StaticResource FieldLabel}" />
-                        <CheckBox Grid.Row="1" Grid.Column="1"
-                                  x:Name="dynamicMemCheck"
-                                  IsChecked="True"
-                                  Content="Let Hyper-V adjust memory automatically"
-                                  FontSize="12" MinHeight="26"
-                                  VerticalAlignment="Center" />
-
-                        <TextBlock Grid.Row="2" Grid.Column="0" Text="Virtual processors"
-                                   Style="{StaticResource FieldLabel}" />
-                        <NumberBox Grid.Row="2" Grid.Column="1"
-                                   x:Name="cpuBox"
-                                   Value="2" Minimum="1" Maximum="240"
-                                   SpinButtonPlacementMode="Inline"
-                                   SmallChange="1" LargeChange="4"
-                                   FontSize="12" MinHeight="28"
-                                   HorizontalAlignment="Left" Width="240" />
-                    </Grid>
-
-                    <!-- STORAGE -->
-                    <TextBlock Text="Storage" Style="{StaticResource SectionTitle}" />
-                    <Grid ColumnSpacing="8">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="150" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <TextBlock Grid.Column="0" Text="Hard disk"
-                                   Style="{StaticResource FieldLabel}" />
-                        <ComboBox Grid.Column="1"
-                                  x:Name="diskModeCombo"
-                                  SelectedIndex="0"
-                                  FontSize="12" MinHeight="28"
-                                  HorizontalAlignment="Left" Width="320"
-                                  SelectionChanged="OnDiskModeChanged">
-                            <ComboBoxItem Content="Create a virtual hard disk" />
-                            <ComboBoxItem Content="Use an existing virtual hard disk" />
-                            <ComboBoxItem Content="Attach a hard disk later" />
-                        </ComboBox>
-                    </Grid>
-
-                    <!-- Create-new sub-panel -->
-                    <StackPanel x:Name="createDiskPanel" Spacing="6" Margin="0,6,0,0">
-                        <Grid ColumnSpacing="8" RowSpacing="6">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="150" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                            </Grid.RowDefinitions>
-
-                            <TextBlock Grid.Row="0" Grid.Column="0" Text="Maximum size (GB)"
-                                       Style="{StaticResource FieldLabel}" />
-                            <NumberBox Grid.Row="0" Grid.Column="1"
-                                       x:Name="diskSizeBox"
-                                       Value="127" Minimum="1" Maximum="65536"
-                                       SpinButtonPlacementMode="Inline"
-                                       SmallChange="1" LargeChange="10"
-                                       FontSize="12" MinHeight="28"
-                                       HorizontalAlignment="Left" Width="240" />
-
-                            <CheckBox Grid.Row="1" Grid.Column="1"
-                                      x:Name="diskDynamicCheck"
-                                      IsChecked="True"
-                                      Content="Dynamically expanding"
-                                      FontSize="12" MinHeight="26"
-                                      VerticalAlignment="Center" />
-
-                            <TextBlock Grid.Row="2" Grid.Column="0" Text="Location"
-                                       Style="{StaticResource FieldLabel}" />
-                            <Grid Grid.Row="2" Grid.Column="1" ColumnSpacing="6">
+                    <Border Style="{StaticResource SectionCard}">
+                        <StackPanel Spacing="2">
+                            <TextBlock Text="Location" Style="{StaticResource SectionTitle}" />
+                            <Grid ColumnSpacing="8" RowSpacing="6">
                                 <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="150" />
                                     <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <TextBox Grid.Column="0" x:Name="diskPathBox"
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+                                <TextBlock Grid.Row="0" Grid.Column="0" Text="Store in" Style="{StaticResource FieldLabel}" />
+                                <Grid Grid.Row="0" Grid.Column="1" ColumnSpacing="6">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox Grid.Column="0" x:Name="vmParentBox"
+                                             FontSize="12" MinHeight="28"
+                                             PlaceholderText="Hyper-V default folders"
+                                             TextChanged="OnParentChanged" />
+                                    <Button Grid.Column="1" Content="Browse..." FontSize="12"
+                                            Click="OnBrowseVmLocation" />
+                                </Grid>
+                                <TextBlock Grid.Row="1" Grid.Column="0" Text="VM folder" Style="{StaticResource FieldLabel}" />
+                                <TextBox Grid.Row="1" Grid.Column="1" x:Name="vmLocationBox"
                                          FontSize="12" MinHeight="28"
-                                         PlaceholderText="Choose where the .vhdx is created" />
-                                <Button Grid.Column="1" Content="Browse..."
-                                        FontSize="12"
-                                        Click="OnBrowseNewDisk" />
+                                         PlaceholderText="Hyper-V default folder"
+                                         TextChanged="OnVmFolderChanged" />
                             </Grid>
-                        </Grid>
-                    </StackPanel>
+                            <TextBlock Style="{StaticResource HintText}"
+                                       Text="A folder named after the VM is created in this location: it holds the VM's files (configuration, checkpoints), and its &quot;Disks&quot; subfolder holds the virtual hard disks. The paths fill in automatically from the name; you can still edit them." />
+                        </StackPanel>
+                    </Border>
 
-                    <!-- Use-existing sub-panel -->
-                    <StackPanel x:Name="existingDiskPanel" Spacing="6"
-                                Margin="0,6,0,0" Visibility="Collapsed">
-                        <Grid ColumnSpacing="8">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="150" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="0" Text="Virtual hard disk"
-                                       Style="{StaticResource FieldLabel}" />
-                            <Grid Grid.Column="1" ColumnSpacing="6">
+                    <Border Style="{StaticResource SectionCard}">
+                        <StackPanel Spacing="2">
+                            <TextBlock Text="Memory and processor" Style="{StaticResource SectionTitle}" />
+                            <Grid ColumnSpacing="8" RowSpacing="6">
                                 <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="150" />
                                     <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <TextBox Grid.Column="0" x:Name="existingDiskBox"
-                                         FontSize="12" MinHeight="28"
-                                         PlaceholderText="Select an existing .vhdx / .vhd" />
-                                <Button Grid.Column="1" Content="Browse..."
-                                        FontSize="12"
-                                        Click="OnBrowseExistingDisk" />
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+                                <TextBlock Grid.Row="0" Grid.Column="0" Text="Startup memory (MB)" Style="{StaticResource FieldLabel}" />
+                                <StackPanel Grid.Row="0" Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                                    <NumberBox x:Name="memBox"
+                                               Value="2048" Minimum="32" Maximum="1048576"
+                                               SpinButtonPlacementMode="Inline"
+                                               SmallChange="256" LargeChange="1024"
+                                               FontSize="12" MinHeight="28" Width="240" />
+                                    <ComboBox x:Name="memPresetCombo"
+                                              PlaceholderText="Preset"
+                                              FontSize="12" MinHeight="28" Width="120"
+                                              VerticalAlignment="Center"
+                                              SelectionChanged="OnMemoryPresetChanged">
+                                        <ComboBoxItem Content="1 GB"  Tag="1024" />
+                                        <ComboBoxItem Content="2 GB"  Tag="2048" />
+                                        <ComboBoxItem Content="4 GB"  Tag="4096" />
+                                        <ComboBoxItem Content="8 GB"  Tag="8192" />
+                                        <ComboBoxItem Content="16 GB" Tag="16384" />
+                                        <ComboBoxItem Content="32 GB" Tag="32768" />
+                                    </ComboBox>
+                                </StackPanel>
+                                <TextBlock Grid.Row="1" Grid.Column="0" Text="Dynamic memory" Style="{StaticResource FieldLabel}" />
+                                <CheckBox Grid.Row="1" Grid.Column="1" x:Name="dynamicMemCheck"
+                                          IsChecked="True"
+                                          Content="Let Hyper-V adjust memory automatically"
+                                          FontSize="12" MinHeight="26" VerticalAlignment="Center" />
+                                <TextBlock Grid.Row="2" Grid.Column="0" Text="Virtual processors" Style="{StaticResource FieldLabel}" />
+                                <NumberBox Grid.Row="2" Grid.Column="1" x:Name="cpuBox"
+                                           Value="2" Minimum="1" Maximum="240"
+                                           SpinButtonPlacementMode="Inline"
+                                           SmallChange="1" LargeChange="4"
+                                           FontSize="12" MinHeight="28"
+                                           HorizontalAlignment="Left" Width="240" />
                             </Grid>
-                        </Grid>
-                    </StackPanel>
+                        </StackPanel>
+                    </Border>
 
-                    <!-- NETWORK -->
-                    <TextBlock Text="Network" Style="{StaticResource SectionTitle}" />
-                    <Grid ColumnSpacing="8">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="150" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <TextBlock Grid.Column="0" Text="Connection"
-                                   Style="{StaticResource FieldLabel}" />
-                        <ComboBox Grid.Column="1"
-                                  x:Name="switchCombo"
-                                  FontSize="12" MinHeight="28"
-                                  HorizontalAlignment="Left" Width="320" />
-                    </Grid>
+                    <Border Style="{StaticResource SectionCard}">
+                        <StackPanel Spacing="2">
+                            <TextBlock Text="Storage" Style="{StaticResource SectionTitle}" />
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="150" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="Hard disk" Style="{StaticResource FieldLabel}" />
+                                <ComboBox Grid.Column="1" x:Name="diskModeCombo"
+                                          SelectedIndex="0"
+                                          FontSize="12" MinHeight="28"
+                                          HorizontalAlignment="Left" Width="320"
+                                          SelectionChanged="OnDiskModeChanged">
+                                    <ComboBoxItem Content="Create a virtual hard disk" />
+                                    <ComboBoxItem Content="Use an existing virtual hard disk" />
+                                    <ComboBoxItem Content="Attach a hard disk later" />
+                                </ComboBox>
+                            </Grid>
+                            <StackPanel x:Name="createDiskPanel" Spacing="6" Margin="0,6,0,0">
+                                <Grid ColumnSpacing="8" RowSpacing="6">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="150" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                    </Grid.RowDefinitions>
+                                    <TextBlock Grid.Row="0" Grid.Column="0" Text="Maximum size (GB)" Style="{StaticResource FieldLabel}" />
+                                    <NumberBox Grid.Row="0" Grid.Column="1" x:Name="diskSizeBox"
+                                               PlaceholderText="128"
+                                               Minimum="1" Maximum="65536"
+                                               SpinButtonPlacementMode="Inline"
+                                               SmallChange="1" LargeChange="10"
+                                               FontSize="12" MinHeight="28"
+                                               HorizontalAlignment="Left" Width="240" />
+                                    <CheckBox Grid.Row="1" Grid.Column="1" x:Name="diskDynamicCheck"
+                                              IsChecked="True"
+                                              Content="Dynamically expanding"
+                                              FontSize="12" MinHeight="26" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Row="2" Grid.Column="0" Text="Disk file" Style="{StaticResource FieldLabel}" />
+                                    <Grid Grid.Row="2" Grid.Column="1" ColumnSpacing="6">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBox Grid.Column="0" x:Name="diskPathBox"
+                                                 FontSize="12" MinHeight="28"
+                                                 PlaceholderText="Choose where the .vhdx is created"
+                                                 TextChanged="OnDiskPathChanged" />
+                                        <Button Grid.Column="1" Content="Browse..." FontSize="12"
+                                                Click="OnBrowseNewDisk" />
+                                    </Grid>
+                                </Grid>
+                            </StackPanel>
+                            <StackPanel x:Name="existingDiskPanel" Spacing="6" Margin="0,6,0,0" Visibility="Collapsed">
+                                <Grid ColumnSpacing="8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="150" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="Virtual hard disk" Style="{StaticResource FieldLabel}" />
+                                    <Grid Grid.Column="1" ColumnSpacing="6">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBox Grid.Column="0" x:Name="existingDiskBox"
+                                                 FontSize="12" MinHeight="28"
+                                                 PlaceholderText="Select an existing .vhdx / .vhd" />
+                                        <Button Grid.Column="1" Content="Browse..." FontSize="12"
+                                                Click="OnBrowseExistingDisk" />
+                                    </Grid>
+                                </Grid>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
 
-                    <!-- INSTALLATION MEDIA -->
-                    <TextBlock Text="Installation media"
-                               Style="{StaticResource SectionTitle}" />
-                    <Grid ColumnSpacing="8">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="150" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <TextBlock Grid.Column="0" Text="Image file (ISO)"
-                                   Style="{StaticResource FieldLabel}" />
-                        <Grid Grid.Column="1" ColumnSpacing="6">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <TextBox Grid.Column="0" x:Name="isoBox"
-                                     FontSize="12" MinHeight="28"
-                                     PlaceholderText="Optional: an .iso to boot for OS install" />
-                            <Button Grid.Column="1" Content="Browse..."
-                                    FontSize="12"
-                                    Click="OnBrowseIso" />
-                        </Grid>
-                    </Grid>
-                    <TextBlock Style="{StaticResource HintText}"
-                               Text="Optional. The VM boots from this disc the first time it starts so you can install an operating system." />
+                    <Border Style="{StaticResource SectionCard}">
+                        <StackPanel Spacing="2">
+                            <TextBlock Text="Network" Style="{StaticResource SectionTitle}" />
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="150" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="Connection" Style="{StaticResource FieldLabel}" />
+                                <ComboBox Grid.Column="1" x:Name="switchCombo"
+                                          FontSize="12" MinHeight="28"
+                                          HorizontalAlignment="Left" Width="320" />
+                            </Grid>
+                        </StackPanel>
+                    </Border>
 
-                    <!-- LOCATION -->
-                    <TextBlock Text="Location" Style="{StaticResource SectionTitle}" />
-                    <CheckBox x:Name="customLocationCheck"
-                              Content="Store the virtual machine in a different location"
-                              FontSize="12" MinHeight="26"
-                              Checked="OnCustomLocationToggled"
-                              Unchecked="OnCustomLocationToggled" />
-                    <Grid ColumnSpacing="8" Margin="0,4,0,0">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="150" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <TextBlock Grid.Column="0" Text="Folder"
-                                   Style="{StaticResource FieldLabel}" />
-                        <Grid Grid.Column="1" ColumnSpacing="6">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <TextBox Grid.Column="0" x:Name="vmLocationBox"
-                                     FontSize="12" MinHeight="28"
-                                     IsEnabled="False" />
-                            <Button Grid.Column="1" x:Name="vmLocationBrowse"
-                                    Content="Browse..." FontSize="12"
-                                    IsEnabled="False"
-                                    Click="OnBrowseVmLocation" />
-                        </Grid>
-                    </Grid>
-                    <TextBlock Style="{StaticResource HintText}"
-                               Text="By default the VM is stored in the host's configured folder. Checkpoints and the smart paging file are kept here too." />
-
+                    <Border Style="{StaticResource SectionCard}">
+                        <StackPanel Spacing="2">
+                            <TextBlock Text="Installation media" Style="{StaticResource SectionTitle}" />
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="150" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="Image file (ISO)" Style="{StaticResource FieldLabel}" />
+                                <Grid Grid.Column="1" ColumnSpacing="6">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox Grid.Column="0" x:Name="isoBox"
+                                             FontSize="12" MinHeight="28"
+                                             PlaceholderText="Optional: an .iso to boot for OS install" />
+                                    <Button Grid.Column="1" Content="Browse..." FontSize="12"
+                                            Click="OnBrowseIso" />
+                                </Grid>
+                            </Grid>
+                            <TextBlock Style="{StaticResource HintText}"
+                                       Text="Optional. The VM boots from this disc the first time it starts so you can install an operating system." />
+                        </StackPanel>
+                    </Border>
                 </StackPanel>
             </ScrollViewer>
         </Grid>

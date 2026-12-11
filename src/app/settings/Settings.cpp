@@ -195,6 +195,22 @@ namespace hyprv::app::settings
         MarkDirty();
     }
 
+    std::wstring Settings::NewVmLocation() const
+    {
+        std::lock_guard<std::mutex> lk(m_lock);
+        return m_general.newVmLocation;
+    }
+
+    void Settings::SetNewVmLocation(std::wstring const& path)
+    {
+        {
+            std::lock_guard<std::mutex> lk(m_lock);
+            if (m_general.newVmLocation == path) return;
+            m_general.newVmLocation = path;
+        }
+        MarkDirty();
+    }
+
     int Settings::Language() const
     {
         std::lock_guard<std::mutex> lk(m_lock);
@@ -961,6 +977,8 @@ namespace hyprv::app::settings
             if (gen.HasKey(L"checkForUpdates"))
                 m_general.checkForUpdates =
                     gen.GetNamedBoolean(L"checkForUpdates", m_general.checkForUpdates);
+            if (gen.HasKey(L"newVmLocation"))
+                m_general.newVmLocation = std::wstring{ gen.GetNamedString(L"newVmLocation", L"") };
             if (gen.HasKey(L"language"))
             {
                 std::wstring lg{ gen.GetNamedString(L"language", L"auto") };
@@ -1248,6 +1266,7 @@ namespace hyprv::app::settings
         out += L",\n    \"checkForUpdates\": ";
         out += m_general.checkForUpdates ? L"true" : L"false";
         out += L",\n    \"skippedUpdateTag\": " + esc(m_general.skippedUpdateTag);
+        out += L",\n    \"newVmLocation\": " + esc(m_general.newVmLocation);
         out += L",\n    \"language\": " + esc(m_general.language == 1 ? L"en"
                                        : m_general.language == 2 ? L"fr" : L"auto");
         out += L",\n    \"closeAction\": " + esc(m_general.closeAction == 1 ? L"quit"

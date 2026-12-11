@@ -15,6 +15,17 @@ All notable changes of this fork compared with upstream
   under Generation, and is disabled when Generation 1 is selected.
 
 ### Fixes
+- **Delete VM + disks** no longer deletes a shared parent disk ("golden image" / template): the
+  parent chain is followed only through checkpoint disks (`.avhd/.avhdx`) and disks this VM or its
+  checkpoints reference; a plain parent `.vhd/.vhdx` the VM never attached is listed as kept.
+  Unreadable files and WMI enumeration errors now make the whole plan fail closed (nothing deleted)
+  instead of silently dropping protections.
+- **New VM with TPM:** if the TPM couldn't be enabled, a warning is now shown after the dialog
+  closes (it was previously lost because the dialog was still open).
+- **No UAC prompt when Hyper-V isn't installed** (remote-desktop-only use).
+- **Settings backups:** an unparsable `settings.json` is copied to `settings.json.bad-<n>` and is
+  no longer rotated into `.bak`, so the last good backups survive.
+- **Exit:** background job watchers no longer touch the job manager while the app is shutting down.
 - **"Restart now"** (App settings) works again with the single-instance guard: the new process
   waits for the old one to exit instead of just focusing it.
 - **Window larger than the screen on first launch:** with no saved size, the window now opens at

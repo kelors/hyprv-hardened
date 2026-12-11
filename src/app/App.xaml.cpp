@@ -138,35 +138,34 @@ namespace
         return member != FALSE;
     }
 
-    // True when Hyper-V's WMI namespace refuses this (non-elevated) process.
-    // Members of "Hyper-V Administrators" are allowed without elevation.
-    // Hyper-V not installed (invalid namespace) => false: remote-desktop
-    // hosts still work without elevation.
-    bool HyperVAccessDenied()
+    // State of Hyper-V's WMI namespace for this (non-elevated) process.
+    enum class HyperVAccess { NotInstalled, Denied, Ok };
+    HyperVAccess ProbeHyperV()
     {
-        bool denied = false;
-        std::thread t([&denied] {
+        HyperVAccess result = HyperVAccess::Ok;
+        std::thread t([&result] {
             HRESULT co = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
             try
             {
                 hyprv::wmi::WmiScope scope(L"root\\virtualization\\v2");
-                // An access denial does NOT throw here: ExecQuery runs with
-                // WBEM_FLAG_RETURN_IMMEDIATELY and the error surfaces in the
-                // enumerator, which WmiScope ends silently -> empty result.
-                // The namespace exists (ConnectServer succeeded) and a Hyper-V
-                // host always has exactly one management service, so zero
-                // rows means we're not allowed to see it.
-                denied = scope.Query(L"SELECT Name FROM Msvm_VirtualSystemManagementService").empty();
+                // An access denial does NOT throw with WmiScope::Query: the
+                // error surfaces in the enumerator, which ends silently ->
+                // empty result. The namespace exists (ConnectServer
+                // succeeded) and a Hyper-V host always has exactly one
+                // management service, so zero rows means we can't see it.
+                if (scope.Query(L"SELECT Name FROM Msvm_VirtualSystemManagementService").empty())
+                    result = HyperVAccess::Denied;
             }
             catch (hyprv::wmi::WmiException const& e)
             {
-                denied = (e.hr == WBEM_E_ACCESS_DENIED || e.hr == E_ACCESSDENIED);
+                result = (e.hr == WBEM_E_INVALID_NAMESPACE) ? HyperVAccess::NotInstalled
+                                                            : HyperVAccess::Denied;
             }
-            catch (...) {}
+            catch (...) { result = HyperVAccess::Denied; }
             if (SUCCEEDED(co)) CoUninitialize();
         });
         t.join();
-        return denied;
+        return result;
     }
 
     // Relaunch this exe elevated (UAC). Returns true if the elevated copy was
@@ -234,7 +233,12 @@ namespace winrt::hyprv_app::implementation
         // user-writable folder can be abused by unelevated programs.
         // Otherwise relaunch elevated; if the user declines, continue
         // unelevated (hyprv then explains it can't access Hyper-V).
-        if (!IsElevated() && (!InHyperVAdministrators() || HyperVAccessDenied()))
+        // Needs elevation when Hyper-V is installed and either the account
+        // isn't in "Hyper-V Administrators" or the namespace refuses us.
+        // Hyper-V not installed (remote-desktop use only): never elevate.
+        HyperVAccess access = IsElevated() ? HyperVAccess::Ok : ProbeHyperV();
+        if (access != HyperVAccess::NotInstalled && !IsElevated() &&
+            (!InHyperVAdministrators() || access == HyperVAccess::Denied))
         {
             ReleaseSingleInstance();
             if (RelaunchElevated())

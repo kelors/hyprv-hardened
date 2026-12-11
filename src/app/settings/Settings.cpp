@@ -123,7 +123,7 @@ namespace hyprv::app::settings
         }
         // hyprv-hardened: rotating backups of the last good settings.json
         // (settings.json.bak = previous launch, .bak.1, .bak.2 = older ones).
-        if (loadedOk && GetFileAttributesW(m_path.c_str()) != INVALID_FILE_ATTRIBUTES)
+        if (loadedOk && m_loadParsedOk && GetFileAttributesW(m_path.c_str()) != INVALID_FILE_ATTRIBUTES)
         {
             const std::wstring base = m_path.wstring();
             MoveFileExW((base + L".bak.1").c_str(), (base + L".bak.2").c_str(), MOVEFILE_REPLACE_EXISTING);
@@ -863,8 +863,13 @@ namespace hyprv::app::settings
         {
             HyprvAppLog(L"[settings] %s: parse failed, keeping defaults",
                 m_path.c_str());
+            // hyprv-hardened: keep a copy of the unparsable file (it is about
+            // to be overwritten with defaults) and don't rotate it into .bak.
+            std::wstring backup = m_path.wstring() + L".bad-" + std::to_wstring(GetTickCount64());
+            CopyFileW(m_path.c_str(), backup.c_str(), TRUE);
             return;
         }
+        m_loadParsedOk = true;
 
         // Version check — currently only one schema; future migration code
         // would inspect this and rewrite the in-memory shape before falling

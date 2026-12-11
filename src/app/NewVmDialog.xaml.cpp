@@ -487,6 +487,11 @@ namespace winrt::hyprv_app::implementation
         HyprvAppLog(L"[newvm-dlg] created guid=%s name=%s", guid.c_str(), name.c_str());
         m_createdGuid = guid;
         m_createdName = name;
+        if (cfg.enableTpm)
+        {
+            auto sec = hyprv::app::vm::VMManager::Instance().GetVmSecurity(guid);
+            m_tpmWarning = !(sec.tpmEnabled && *sec.tpmEnabled);
+        }
         deferral.Complete();   // closes the dialog with a Primary result
     }
 }

@@ -26,6 +26,8 @@ namespace winrt::hyprv_app::implementation
         // Empty when the user cancelled or the create failed.
         std::wstring CreatedVmGuid() const { return m_createdGuid; }
         std::wstring CreatedVmName() const { return m_createdName; }
+        // hyprv-hardened: the TPM was requested but isn't enabled on the new VM.
+        bool TpmWarning() const { return m_tpmWarning; }
 
         // XAML event handlers — public so the generated .g.cpp can bind them.
         void OnDiskModeChanged(Windows::Foundation::IInspectable const&,
@@ -79,6 +81,7 @@ namespace winrt::hyprv_app::implementation
         // Filled on a successful create.
         std::wstring m_createdGuid;
         std::wstring m_createdName;
+        bool         m_tpmWarning = false;
     };
 }
 

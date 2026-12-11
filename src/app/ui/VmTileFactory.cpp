@@ -416,8 +416,9 @@ namespace hyprv::app::ui
                         body += L"\n\nNo disk file would be deleted.";
                     if (!plan.kept.empty())
                     {
-                        body += L"\n\nAlways kept (used by another VM):";
-                        for (auto const& [f, why] : plan.kept) body += L"\n\x2022 " + f;
+                        body += L"\n\nAlways kept:";
+                        for (auto const& [f, why] : plan.kept)
+                            body += L"\n\x2022 " + f + L"  (" + why + L")";
                     }
                 }
             }

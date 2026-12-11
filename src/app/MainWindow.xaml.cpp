@@ -1385,6 +1385,13 @@ namespace winrt::hyprv_app::implementation
             std::wstring name = impl->CreatedVmName();
             if (!guid.empty())
                 window->OpenVmTab(winrt::hstring{ guid }, winrt::hstring{ name });
+            if (impl->TpmWarning())
+                hyprv::app::ui::ShowErrorDialog(window->get_weak(),
+                    std::wstring{ L"Virtual TPM not enabled" },
+                    L"\"" + name + L"\" was created, but its virtual TPM couldn't be enabled. "
+                    L"You can enable it in the VM's Settings > Security (running "
+                    L"HyprV Hardnd as administrator may be required the first time, "
+                    L"to create the host's TPM key protector).");
         }
     }
 
@@ -2640,7 +2647,7 @@ namespace winrt::hyprv_app::implementation
         {
             hyprv::app::ui::ShowErrorDialog(get_weak(),
                 std::wstring{ L"Debugger launch disabled" },
-                std::wstring{ L"HyprV Hardnd runs as administrator, and the debugger command "
+                std::wstring{ L"HyprV Hardnd is running as administrator, and the debugger command "
                     L"comes from settings.json, which any non-elevated program can modify. "
                     L"Launching it from here would let such a program run code as "
                     L"administrator, so this feature is disabled in this build." });

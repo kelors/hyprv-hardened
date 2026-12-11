@@ -457,6 +457,7 @@ namespace hyprv::app::settings
         std::condition_variable m_saveCv;
         std::atomic<bool>       m_dirty{ false };
         std::atomic<bool>       m_shutdown{ false };
+        bool                    m_loadParsedOk = false;   // hyprv-hardened: settings.json parsed as JSON
     };
 
     // Hardening: lock-free logging gate + log directory for HyprvAppLog.

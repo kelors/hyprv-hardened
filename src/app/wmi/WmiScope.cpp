@@ -93,6 +93,26 @@ namespace hyprv::wmi
         return out;
     }
 
+    std::vector<WmiObject> WmiScope::QueryStrict(const wchar_t* wql) const
+    {
+        CComPtr<IEnumWbemClassObject> en;
+        CComBSTR lang(L"WQL");
+        CComBSTR query(wql);
+        HRESULT hr = m_svc->ExecQuery(lang, query, WBEM_FLAG_FORWARD_ONLY, nullptr, &en);
+        if (FAILED(hr) || !en) Throw(hr, std::wstring(L"ExecQuery: ") + wql);
+        std::vector<WmiObject> out;
+        while (true)
+        {
+            CComPtr<IWbemClassObject> obj;
+            ULONG ret = 0;
+            hr = en->Next(WBEM_INFINITE, 1, &obj, &ret);
+            if (FAILED(hr)) Throw(hr, std::wstring(L"Enumerate: ") + wql);
+            if (hr == WBEM_S_FALSE || ret == 0 || !obj) break;
+            out.emplace_back(const_cast<WmiScope*>(this), std::move(obj));
+        }
+        return out;
+    }
+
     std::vector<WmiObject> WmiScope::Query(const wchar_t* wql) const
     {
         CComPtr<IEnumWbemClassObject> en;

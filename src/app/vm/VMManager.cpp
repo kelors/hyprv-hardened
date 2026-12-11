@@ -155,8 +155,13 @@ namespace hyprv::app::vm
         return true;
     }
 
+    // hyprv-hardened: background job watchers (detached threads) check this
+    // before touching the VMManager singleton, which is destroyed at exit.
+    static std::atomic<bool> g_vmmAlive{ true };
+
     VMManager::~VMManager()
     {
+        g_vmmAlive.store(false);
         {
             std::lock_guard<std::mutex> lk(m_stopLock);
             m_stop.store(true);
@@ -2191,52 +2196,100 @@ namespace hyprv::app::vm
                             return hyprv::pure::NormPath(c) == hyprv::pure::NormPath(cur); }) != chain.end())
                         break;   // loop guard
                     chain.push_back(cur);
-                    // A missing file (already deleted) ends the chain.
-                    if (GetFileAttributesW(cur.c_str()) == INVALID_FILE_ATTRIBUTES) break;
+                    // A missing file (already deleted) ends the chain; any
+                    // other failure (e.g. access denied) fails the whole
+                    // plan closed instead of silently dropping protection.
+                    if (GetFileAttributesW(cur.c_str()) == INVALID_FILE_ATTRIBUTES)
+                    {
+                        DWORD e = GetLastError();
+                        if (e == ERROR_FILE_NOT_FOUND || e == ERROR_PATH_NOT_FOUND) break;
+                        throw hyprv::wmi::WmiException(HRESULT_FROM_WIN32(e),
+                            L"Can't read " + cur);
+                    }
                     cur = parentOf(cur);
                 }
                 return chain;
             };
 
-            // 1. Candidates: this VM's attached disks + their parent chains.
-            std::vector<std::wstring> candidates;
             auto addUnique = [](std::vector<std::wstring>& v, std::wstring const& f) {
                 for (auto const& x : v)
                     if (hyprv::pure::NormPath(x) == hyprv::pure::NormPath(f)) return;
                 v.push_back(f);
             };
-            for (auto const& d : GetHardDisks(guid))
-                if (!d.isPassthrough && !d.path.empty())
-                    for (auto const& f : chainOf(d.path)) addUnique(candidates, f);
-            if (candidates.empty()) { plan.ok = true; return plan; }
+            auto isCheckpointDisk = [](std::wstring const& path) {
+                auto low = hyprv::pure::ToLower(path);
+                for (const wchar_t* ext : { L".avhd", L".avhdx" })
+                {
+                    std::wstring e = ext;
+                    if (low.size() >= e.size() && low.compare(low.size() - e.size(), e.size(), e) == 0)
+                        return true;
+                }
+                return false;
+            };
 
-            // 2. System ids that belong to THIS VM (the VM itself + its own
+            // 1. System ids that belong to THIS VM (the VM itself + its own
             //    checkpoints, whose setting data carries VirtualSystemIdentifier).
             std::vector<std::wstring> ownIds{ hyprv::pure::ToLower(guid) };
-            for (auto const& r : m_scope->Query((L"SELECT InstanceID FROM Msvm_VirtualSystemSettingData "
-                                                 L"WHERE VirtualSystemIdentifier='" + guid + L"'").c_str()))
+            for (auto const& r : m_scope->QueryStrict((L"SELECT InstanceID FROM Msvm_VirtualSystemSettingData "
+                                                       L"WHERE VirtualSystemIdentifier='" + guid + L"'").c_str()))
             {
                 auto id = hyprv::pure::SystemIdFromInstanceId(
                     r.GetString(L"InstanceID").value_or(std::wstring{}));
                 if (!id.empty()) ownIds.push_back(id);
             }
 
-            // 3. Everything any OTHER system references (directly or via parents).
-            std::unordered_map<std::wstring, std::wstring> protectedBy;   // norm path -> owner id
-            for (auto const& row : m_scope->Query(
+            // 2. Disk references, split into this VM's own (VM + its
+            //    checkpoints) and everybody else's.
+            std::vector<std::wstring> ownRefs;
+            std::vector<std::pair<std::wstring, std::wstring>> otherRefs;   // path, owner id
+            for (auto const& row : m_scope->QueryStrict(
                     L"SELECT InstanceID, HostResource FROM Msvm_StorageAllocationSettingData"))
             {
                 std::wstring iid = row.GetString(L"InstanceID").value_or(std::wstring{});
                 std::wstring sys = hyprv::pure::SystemIdFromInstanceId(iid);
                 if (sys.empty()) sys = hyprv::pure::ToLower(iid);   // unknown format: treat as other
-                if (std::find(ownIds.begin(), ownIds.end(), sys) != ownIds.end()) continue;
+                const bool own = std::find(ownIds.begin(), ownIds.end(), sys) != ownIds.end();
                 for (auto const& res : row.GetStringArray(L"HostResource"))
                 {
                     if (res.empty()) continue;
-                    for (auto const& f : chainOf(res))
-                        protectedBy.emplace(hyprv::pure::NormPath(f), sys);
+                    if (own) addUnique(ownRefs, res);
+                    else otherRefs.emplace_back(res, sys);
                 }
             }
+            auto isOwnRef = [&](std::wstring const& f) {
+                for (auto const& r : ownRefs)
+                    if (hyprv::pure::NormPath(r) == hyprv::pure::NormPath(f)) return true;
+                return false;
+            };
+
+            // 3. Candidates: this VM's attached disks, then up their parent
+            //    chain only through checkpoint disks (.avhd/.avhdx) or disks
+            //    this VM (or one of its checkpoints) references itself. A
+            //    plain parent .vhd/.vhdx that the VM never attached (a shared
+            //    "golden image" / template) stops the walk and is KEPT.
+            std::vector<std::wstring> candidates;
+            for (auto const& d : GetHardDisks(guid))
+            {
+                if (d.isPassthrough || d.path.empty()) continue;
+                auto chain = chainOf(d.path);
+                for (size_t i = 0; i < chain.size(); ++i)
+                {
+                    if (i > 0 && !isCheckpointDisk(chain[i]) && !isOwnRef(chain[i]))
+                    {
+                        plan.kept.emplace_back(chain[i],
+                            L"parent disk not created for this VM (template / shared base)");
+                        break;
+                    }
+                    addUnique(candidates, chain[i]);
+                }
+            }
+            if (candidates.empty()) { plan.ok = true; return plan; }
+
+            // 4. Everything any OTHER system references (directly or via parents).
+            std::unordered_map<std::wstring, std::wstring> protectedBy;   // norm path -> owner id
+            for (auto const& [res, sys] : otherRefs)
+                for (auto const& f : chainOf(res))
+                    protectedBy.emplace(hyprv::pure::NormPath(f), sys);
 
             for (auto const& f : candidates)
             {
@@ -2560,17 +2613,12 @@ namespace hyprv::app::vm
             }
 
             // hyprv-hardened: virtual TPM on request (Gen 2 only). Best-effort
-            // like the other device steps, but a failure is surfaced: a
-            // Windows 11 install would otherwise fail later for no obvious reason.
+            // like the other device steps; NewVmDialog checks the result and
+            // the caller shows a warning once the dialog is closed.
             if (cfg.enableTpm && cfg.generation == 2)
             {
                 if (!SetVmTpm(guid, true))
-                {
                     HyprvAppLog(L"[vmm] CreateVM: SetVmTpm failed (continuing)");
-                    NotifyError(cfg.name,
-                        L"The virtual machine was created, but its virtual TPM couldn't be "
-                        L"enabled. You can enable it in the VM's Settings > Security.");
-                }
             }
 
             KickPoll();   // surface the new VM in the next snapshot
@@ -2711,6 +2759,7 @@ namespace hyprv::app::vm
             std::thread([jobPath]
             {
                 HRESULT comHr = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+                if (!g_vmmAlive.load()) { if (SUCCEEDED(comHr)) CoUninitialize(); return; }
                 auto& vmm = VMManager::Instance();
                 try
                 {
@@ -2732,18 +2781,20 @@ namespace hyprv::app::vm
                             desc = j.GetString(L"ErrorDescription").value_or(std::wstring{});
                             break;
                         }
+                        if (!g_vmmAlive.load()) break;   // app exiting
                         if (i % 10 == 0)   // progress once per second
                             vmm.UpdateBackgroundJob(jobPath, caption,
                                 (std::min<uint16_t>)(j.GetUInt16(L"PercentComplete").value_or(0), 100));
                         Sleep(100);
                     }
-                    if (finished && !ok)
+                    if (finished && !ok && g_vmmAlive.load())
                         vmm.ReportBackgroundJobFailure(
                             desc.empty() ? std::wstring(L"A Hyper-V operation failed after it was started.")
                                          : desc);
                 }
                 catch (...) {}
-                vmm.UpdateBackgroundJob(jobPath, std::wstring{}, 0xFFFF);   // remove
+                if (g_vmmAlive.load())
+                    vmm.UpdateBackgroundJob(jobPath, std::wstring{}, 0xFFFF);   // remove
                 if (SUCCEEDED(comHr)) CoUninitialize();
             }).detach();
             HyprvAppLog(L"[vmm] WaitForJob: still running after 8 s, watching in background: %s",

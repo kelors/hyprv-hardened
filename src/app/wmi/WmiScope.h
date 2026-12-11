@@ -46,6 +46,11 @@ namespace hyprv::wmi
 
         // Run an arbitrary WQL query. Returned objects share this scope.
         std::vector<WmiObject> Query(const wchar_t* wql) const;
+        // hyprv-hardened: like Query, but an error while enumerating (e.g.
+        // access denied, provider failure) throws instead of silently
+        // returning a partial / empty result. Used where "nothing found" must
+        // not be confused with "couldn't look" (disk-deletion safety checks).
+        std::vector<WmiObject> QueryStrict(const wchar_t* wql) const;
 
         // Look up an instance by its full WMI __PATH (e.g. the value returned
         // by WmiObject::Path()). Useful for resolving out-params that are

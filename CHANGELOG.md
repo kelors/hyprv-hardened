@@ -3,6 +3,13 @@
 All notable changes of this fork compared with upstream
 [jxy-s/hyprv](https://github.com/jxy-s/hyprv) (based on upstream commit `26ffce7`).
 
+## [v1.6.1-hardened] - 2026-12-11
+
+### Changed
+- **New logo:** a 3D "H" made of two servers, drawn in the style of the original hyprv icon, on
+  a light-blue tile. Used for the executable, shortcuts, taskbar, notification-area icon,
+  installer and README.
+
 ## [v1.6.0-hardened] - 2026-12-11
 
 ### Added

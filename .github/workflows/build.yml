@@ -81,10 +81,41 @@ jobs:
             $small.Dispose(); $ms.Dispose()
             $g.Dispose(); $bmp.Dispose()
           }
+          # Bigger screen for nicer screenshots (best effort).
+          try { Set-DisplayResolution -Width 1920 -Height 1080 -Force -ErrorAction Stop; Write-Host "display set to 1920x1080" }
+          catch { Write-Host "display resolution unchanged: $_" }
+          Add-Type @"
+          using System; using System.Runtime.InteropServices;
+          public static class W32 {
+            [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; }
+            [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr h, int a, out RECT r, int s);
+            [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+          }
+          "@
+          # README screenshot: the app window only, PNG at full size, on its very first launch.
+          function WindowShot($proc, $name) {
+            $proc.Refresh()
+            $h = $proc.MainWindowHandle
+            [W32]::SetForegroundWindow($h) | Out-Null
+            Start-Sleep -Milliseconds 800
+            $r = New-Object W32+RECT
+            [W32]::DwmGetWindowAttribute($h, 9, [ref]$r, 16) | Out-Null   # DWMWA_EXTENDED_FRAME_BOUNDS
+            $w = $r.R - $r.L; $hh = $r.B - $r.T
+            $bmp = New-Object System.Drawing.Bitmap $w, $hh
+            $g = [System.Drawing.Graphics]::FromImage($bmp)
+            $g.CopyFromScreen($r.L, $r.T, 0, 0, (New-Object System.Drawing.Size $w, $hh))
+            $bmp.Save("screenshots\$name.png", [System.Drawing.Imaging.ImageFormat]::Png)
+            $g.Dispose(); $bmp.Dispose()
+            $b64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes("screenshots\$name.png"))
+            Write-Host "PNGBEGIN $name ${w}x${hh}"
+            for ($i = 0; $i -lt $b64.Length; $i += 4000) { Write-Host ("PNG " + $b64.Substring($i, [Math]::Min(4000, $b64.Length - $i))) }
+            Write-Host "PNGEND $name"
+          }
           $p = Start-Process -FilePath "dist\HyprV Hardnd\HyprV Hardnd.exe" -PassThru
           Start-Sleep -Seconds 15
           if ($p.HasExited) { throw "HyprV Hardnd.exe exited early with code $($p.ExitCode)" }
           Write-Host "HyprV Hardnd.exe still running after 15 s - OK"
+          try { WindowShot $p "first-launch" } catch { Write-Host "window screenshot failed: $_" }
           try { Shot "english" } catch { Write-Host "screenshot failed: $_" }
           Stop-Process -Id $p.Id -Force
           Start-Sleep -Seconds 2

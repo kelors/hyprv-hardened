@@ -41,6 +41,10 @@ jobs:
           New-Item -ItemType Directory -Force dist | Out-Null
           Copy-Item "$out\*" dist -Recurse -Exclude *.pdb,*.lib,*.exp,*.ilk
           Get-FileHash dist\hyprv.exe, dist\hyprv-rdphost.exe -Algorithm SHA256 | Format-List
+          # The embedded manifest must ask for administrator rights (UAC).
+          $txt = [System.Text.Encoding]::ASCII.GetString([System.IO.File]::ReadAllBytes("dist\hyprv.exe"))
+          if ($txt -notmatch 'requestedExecutionLevel level="requireAdministrator"') { throw "hyprv.exe manifest does not request administrator rights" }
+          Write-Host "Manifest requests administrator rights - OK"
 
       - name: Smoke test (the app must start and stay up for 15 s)
         shell: pwsh

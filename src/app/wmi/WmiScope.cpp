@@ -43,12 +43,25 @@ namespace hyprv::wmi
         path += m_namespace;
 
         CComBSTR resource(path.c_str());
+        // Bugfix: ask WMI for en-US strings (MS_409). Hyper-V localizes some
+        // properties (e.g. Msvm_ComputerSystem.Caption is "Virtual Machine"
+        // only on English Windows), so string filters such as
+        // Caption='Virtual Machine' matched nothing on French/German hosts
+        // and every VM showed "Not running".
+        CComBSTR locale(L"MS_409");
         hr = m_loc->ConnectServer(
             resource,
             nullptr, nullptr,    // current user
-            nullptr, 0,
+            locale, 0,
             nullptr, nullptr,
             &m_svc);
+        if (FAILED(hr) || !m_svc)
+        {
+            // Fallback: connect with the default locale rather than not at all.
+            m_svc.Release();
+            hr = m_loc->ConnectServer(resource, nullptr, nullptr, nullptr, 0,
+                                      nullptr, nullptr, &m_svc);
+        }
         if (FAILED(hr) || !m_svc) Throw(hr, std::wstring(L"ConnectServer ") + path);
 
         // Apply the proxy blanket so subsequent calls impersonate properly —

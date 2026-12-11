@@ -478,7 +478,8 @@ namespace hyprv::app::vm
         {
             auto rows = vsms.Scope()->Query(
                 L"SELECT Name, EnabledState, EnhancedSessionModeState "
-                L"FROM Msvm_ComputerSystem WHERE Caption='Virtual Machine'");
+                L"FROM Msvm_ComputerSystem");   // no Caption filter: it is localized;
+                                                // the host row is ignored by the GUID merge below
             stateByGuid.reserve(rows.size());
             enhancedByGuid.reserve(rows.size());
             for (auto& r : rows)

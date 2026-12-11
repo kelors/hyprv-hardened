@@ -133,6 +133,7 @@ jobs:
           Get-VM | Stop-VM -TurnOff -Force -ErrorAction SilentlyContinue
           Get-VM | Remove-VM -Force
           Write-Host "Clone script tests - OK"
+          exit 0   # the runner would otherwise report the last (deliberately failing) clone's exit code
 
       - name: Restore NuGet packages
         run: msbuild hyprv.slnx -t:restore -p:RestorePackagesConfig=true -p:Configuration=Release -p:Platform=x64

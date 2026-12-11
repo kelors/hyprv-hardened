@@ -23,6 +23,7 @@
 #include <functional>
 #include <string>
 #include "../i18n/I18n.h"
+#include "CloneDialog.h"
 
 extern void HyprvAppLog(const wchar_t* fmt, ...);
 
@@ -627,6 +628,10 @@ namespace hyprv::app::ui
         // Edit hardware: launch the modal settings dialog. Wires through a
         // weak_ref so the menu (which can outlive the surface that built
         // it) doesn't keep the window alive past close.
+        // HyprV Hardnd: clone (full / linked, current state or a checkpoint).
+        addItem(TR(L"Clone\x2026"),             L"\xE8C8", vmExists, [vmGuid, weakWindow] {
+            hyprv::app::ui::ShowCloneDialog(weakWindow, std::wstring{ vmGuid.c_str() }, L"");
+        });
         addItem(TR(L"Settings..."),            L"\xE713", vmExists, [vmGuid, weakWindow] {
             auto win = weakWindow.get();
             if (!win) return;

@@ -261,6 +261,12 @@
     <ClCompile Include="settings\Settings.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
+    <ClCompile Include="vm\CloneVm.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="ui\CloneDialog.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
     <ClCompile Include="i18n\I18n.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
@@ -279,6 +285,9 @@
     <ClInclude Include="ui\ConfirmDialog.h" />
     <ClInclude Include="ui\UpdateFlow.h" />
     <ClInclude Include="i18n\I18n.h" />
+    <ClInclude Include="vm\CloneVm.h" />
+    <ClInclude Include="ui\CloneDialog.h" />
+    <None Include="..\resources\clone-vm.ps1" />
     <None Include="i18n\fr.inc" />
     <ClInclude Include="ui\PopupBackdrop.h" />
     <ClInclude Include="ui\WindowManager.h" />

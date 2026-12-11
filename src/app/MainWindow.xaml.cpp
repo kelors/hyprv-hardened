@@ -11,6 +11,7 @@
 #include "ui/VmTileFactory.h"
 #include "ui/ConfirmDialog.h"
 #include "ui/UpdateFlow.h"
+#include "ui/CloneDialog.h"
 #include "ui/PopupBackdrop.h"
 #include "ui/WindowManager.h"
 #include "AppSettingsPage.xaml.h"
@@ -3978,6 +3979,11 @@ namespace winrt::hyprv_app::implementation
         menu.Items().Append(MenuFlyoutSeparator{});
         auto delItem    = mkItem(TR(L"Delete"),         L"\xE74D", [path](MainWindow* s) { s->DeleteSnapshotAction(path, false); });
         auto delSubItem = mkItem(TR(L"Delete subtree"), L"\xE74D", [path](MainWindow* s) { s->DeleteSnapshotAction(path, true); });
+        menu.Items().Append(MenuFlyoutSeparator{});
+        // HyprV Hardnd: clone the VM as it was at this checkpoint.
+        mkItem(TR(L"Clone from this checkpoint\x2026"), L"\xE8C8", [path](MainWindow* s) {
+            hyprv::app::ui::ShowCloneDialog(s->get_weak(), s->m_flyoutVmGuid, path);
+        });
 
         // Re-evaluate enabled state when the menu opens (disable everything while
         // a snapshot job is in flight).
@@ -4021,8 +4027,14 @@ namespace winrt::hyprv_app::implementation
             ? TR(L"Delete ") + quoted + TR(L" and ALL its descendants?\n\nThis can't be undone.")
             : TR(L"Delete ") + quoted + TR(L"?\n\nThis can't be undone. Child snapshots stay; "
               L"their parent rewires automatically.");
+        // HyprV Hardnd: a "Linked clone base" checkpoint holds the disks of a
+        // linked clone — always ask (a key the settings can't switch off) and say why.
+        const bool linkedBase = name.rfind(L"Linked clone base - ", 0) == 0;
+        if (linkedBase)
+            body = std::wstring{ TR(L"This checkpoint is the base of a linked clone. Deleting it merges its disk into the source VM and breaks that clone (it won't start any more).") }
+                   + L"\n\n" + body;
         hyprv::app::ui::ConfirmAndAct(get_weak(),
-            subtree ? L"deleteSnapshotSubtree" : L"deleteSnapshot",
+            linkedBase ? L"deleteLinkedCloneBase" : (subtree ? L"deleteSnapshotSubtree" : L"deleteSnapshot"),
             subtree ? TR(L"Delete snapshot subtree") : TR(L"Delete snapshot"), body,
             subtree ? TR(L"Delete subtree") : TR(L"Delete"),
             [vmGuid, path, subtree] {

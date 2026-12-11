@@ -3,6 +3,29 @@
 All notable changes of this fork compared with upstream
 [jxy-s/hyprv](https://github.com/jxy-s/hyprv) (based on upstream commit `26ffce7`).
 
+## [v1.8.0-hardened] - 2026-12-11
+
+### Added
+- **Clone a VM** (right-click a VM → *Clone…*, or right-click a checkpoint → *Clone from this
+  checkpoint…*), with the options of VMware Workstation / VirtualBox adapted to Hyper-V:
+  - **Clone from** the current state or any checkpoint.
+  - **Full clone** (independent copy: Hyper-V export, then import as a copy with a new id) or
+    **linked clone** (new VM with the same main settings and differencing disks on top of the
+    source's disks: fast and small). A linked clone of the current state first creates a
+    checkpoint "Linked clone base - <name>" on the source, like VMware and VirtualBox do;
+    deleting that checkpoint now shows a specific warning, because it would break the clone.
+  - **Include the source's checkpoints** (full clone of the current state).
+  - **New MAC addresses** (default) or keep them.
+  - **Location**: Hyper-V's default folders, or a folder of your choice (one subfolder per clone).
+  - **Start the clone** when it's ready.
+  - Progress in the title bar. If anything fails, what the clone created is removed; the source
+    VM is never modified (except the base checkpoint of a linked clone).
+  - A running source is exported without its memory: the clone boots fresh.
+- The work is done by Hyper-V's own PowerShell cmdlets; the script is embedded in the executable
+  (no editable file next to it). CI runs every variant on a real Hyper-V VM.
+- Note: the clone keeps the same guest system (computer name, Windows identity); generalize
+  Windows guests with Sysprep if clones share a network or a domain.
+
 ## [v1.7.0-hardened] - 2026-12-11
 
 ### Added

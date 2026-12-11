@@ -1,5 +1,6 @@
 #include "UpdateFlow.h"
 #include <windows.h>
+#undef GetCurrentTime   // clashes with Storyboard::GetCurrentTime (see pch.h)
 
 #include "../MainWindow.xaml.h"
 #include "../settings/Settings.h"

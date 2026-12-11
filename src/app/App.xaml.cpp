@@ -117,7 +117,13 @@ namespace
             try
             {
                 hyprv::wmi::WmiScope scope(L"root\\virtualization\\v2");
-                scope.Query(L"SELECT Name FROM Msvm_VirtualSystemManagementService");
+                // An access denial does NOT throw here: ExecQuery runs with
+                // WBEM_FLAG_RETURN_IMMEDIATELY and the error surfaces in the
+                // enumerator, which WmiScope ends silently -> empty result.
+                // The namespace exists (ConnectServer succeeded) and a Hyper-V
+                // host always has exactly one management service, so zero
+                // rows means we're not allowed to see it.
+                denied = scope.Query(L"SELECT Name FROM Msvm_VirtualSystemManagementService").empty();
             }
             catch (hyprv::wmi::WmiException const& e)
             {

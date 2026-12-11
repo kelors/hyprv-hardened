@@ -11,61 +11,9 @@ a modern tabbed Hyper-V Manager &amp; Remote Desktop client for Windows.**
 [![Build](https://img.shields.io/github/actions/workflow/status/kelors/hyprv-hardened/build.yml?branch=main&style=for-the-badge&label=build)](https://github.com/kelors/hyprv-hardened/actions/workflows/build.yml)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg?style=for-the-badge)](LICENSE)
 
-[Français](#français) · [English](#english)
+[English](#english) · [Français](#français)
 
 </div>
-
----
-
-## Français
-
-### C'est quoi ?
-
-**hyprv** (par [John Shaw / jxy-s](https://github.com/jxy-s/hyprv)) remplace le Gestionnaire
-Hyper-V : chaque VM s'ouvre dans un **onglet avec une vraie session RDP** (mode étendu,
-presse-papiers, redimensionnement, DPI), avec un éditeur de matériel, les points de contrôle,
-le détachement d'onglets en fenêtres, etc.
-
-**hyprv-hardened** est un fork de hyprv qui corrige les failles de sécurité, les blocages et
-les bugs trouvés lors d'une relecture complète du code. Le détail est dans le
-[CHANGELOG](CHANGELOG.md). En résumé :
-
-- **Sécurité :** vérification de l'identité des serveurs RDP distants, confirmations qui ne
-  sont plus contournées, disques partagés jamais supprimés, canal IPC verrouillé.
-- **Windows en français (ou toute langue non anglaise) :** les VM n'apparaissent plus toutes
-  « Not running ».
-- **Fiabilité :** les échecs d'opérations Hyper-V sont signalés, plus de gel ni de plantage
-  dans les cas identifiés, la fenêtre de paramètres ne rejoue plus des modifications.
-- **Distribution :** un simple zip à décompresser, sans installation et sans mise à jour
-  automatique.
-
-### Télécharger et lancer
-
-1. Télécharge **[hyprv-hardened-x64.zip](https://github.com/kelors/hyprv-hardened/releases/latest/download/hyprv-hardened-x64.zip)**
-   (ou choisis une version sur la page [Releases](https://github.com/kelors/hyprv-hardened/releases)).
-2. *(Recommandé)* Vérifie l'empreinte avec le fichier `SHA256SUMS.txt` de la release :
-   `Get-FileHash .\hyprv-hardened-x64.zip`
-3. Clic droit sur le zip → **Propriétés** → coche **Débloquer** → OK, puis décompresse-le.
-4. Lance `hyprv.exe`. Si ton compte n'est pas dans le groupe « Administrateurs Hyper-V »,
-   hyprv demande les droits administrateur (UAC).
-
-### À savoir avant de l'utiliser
-
-- **Code en grande partie généré par IA.** Le projet d'origine est, selon son auteur,
-  « ~100 % généré par IA » et en majorité non relu. Ce fork a été relu en entier et corrigé,
-  également avec l'aide d'une IA (Claude). Il a été compilé et testé au démarrage, mais pas
-  testé de façon exhaustive. **Teste-le d'abord sur des VM sans importance.**
-- **Non signé :** Windows SmartScreen peut afficher « Windows a protégé votre ordinateur » ou
-  « Éditeur inconnu ». Vérifie l'empreinte SHA-256 avant de l'exécuter.
-- **Droits administrateur :** l'API Hyper-V (WMI) ne répond qu'aux administrateurs et aux
-  membres du groupe « Administrateurs Hyper-V ». **Recommandé :** ajoute ton compte à ce
-  groupe (PowerShell admin : `Add-LocalGroupMember -SID "S-1-5-32-578" -Member $env:USERNAME`,
-  puis déconnexion/reconnexion) : hyprv tourne alors sans UAC, ce qui est plus sûr. Sinon il
-  demande l'UAC au lancement ; dans ce cas, place son dossier dans un emplacement que seuls
-  les administrateurs peuvent modifier (ex. `C:\Program Files\hyprv-hardened`).
-- **Prérequis :** Windows 11 x64 (comme le projet d'origine), Hyper-V activé pour les VM (les hôtes
-  Bureau à distance fonctionnent sans).
-- Fourni « TEL QUEL », sans garantie (licence MIT).
 
 ---
 
@@ -120,6 +68,58 @@ during a full review of the code. See the [CHANGELOG](CHANGELOG.md) for details.
 GitHub Actions builds every push ([workflow](.github/workflows/build.yml)): Visual Studio 2026,
 `msbuild hyprv.slnx -p:Configuration=Release -p:Platform=x64 -p:WindowsPackageType=None
 -p:WindowsAppSDKSelfContained=true`. Publishing a GitHub Release (tag `v*`) builds the zip and attaches it with its SHA-256 sums.
+
+---
+
+## Français
+
+### C'est quoi ?
+
+**hyprv** (par [John Shaw / jxy-s](https://github.com/jxy-s/hyprv)) remplace le Gestionnaire
+Hyper-V : chaque VM s'ouvre dans un **onglet avec une vraie session RDP** (mode étendu,
+presse-papiers, redimensionnement, DPI), avec un éditeur de matériel, les points de contrôle,
+le détachement d'onglets en fenêtres, etc.
+
+**hyprv-hardened** est un fork de hyprv qui corrige les failles de sécurité, les blocages et
+les bugs trouvés lors d'une relecture complète du code. Le détail est dans le
+[CHANGELOG](CHANGELOG.md). En résumé :
+
+- **Sécurité :** vérification de l'identité des serveurs RDP distants, confirmations qui ne
+  sont plus contournées, disques partagés jamais supprimés, canal IPC verrouillé.
+- **Windows en français (ou toute langue non anglaise) :** les VM n'apparaissent plus toutes
+  « Not running ».
+- **Fiabilité :** les échecs d'opérations Hyper-V sont signalés, plus de gel ni de plantage
+  dans les cas identifiés, la fenêtre de paramètres ne rejoue plus des modifications.
+- **Distribution :** un simple zip à décompresser, sans installation et sans mise à jour
+  automatique.
+
+### Télécharger et lancer
+
+1. Télécharge **[hyprv-hardened-x64.zip](https://github.com/kelors/hyprv-hardened/releases/latest/download/hyprv-hardened-x64.zip)**
+   (ou choisis une version sur la page [Releases](https://github.com/kelors/hyprv-hardened/releases)).
+2. *(Recommandé)* Vérifie l'empreinte avec le fichier `SHA256SUMS.txt` de la release :
+   `Get-FileHash .\hyprv-hardened-x64.zip`
+3. Clic droit sur le zip → **Propriétés** → coche **Débloquer** → OK, puis décompresse-le.
+4. Lance `hyprv.exe`. Si ton compte n'est pas dans le groupe « Administrateurs Hyper-V »,
+   hyprv demande les droits administrateur (UAC).
+
+### À savoir avant de l'utiliser
+
+- **Code en grande partie généré par IA.** Le projet d'origine est, selon son auteur,
+  « ~100 % généré par IA » et en majorité non relu. Ce fork a été relu en entier et corrigé,
+  également avec l'aide d'une IA (Claude). Il a été compilé et testé au démarrage, mais pas
+  testé de façon exhaustive. **Teste-le d'abord sur des VM sans importance.**
+- **Non signé :** Windows SmartScreen peut afficher « Windows a protégé votre ordinateur » ou
+  « Éditeur inconnu ». Vérifie l'empreinte SHA-256 avant de l'exécuter.
+- **Droits administrateur :** l'API Hyper-V (WMI) ne répond qu'aux administrateurs et aux
+  membres du groupe « Administrateurs Hyper-V ». **Recommandé :** ajoute ton compte à ce
+  groupe (PowerShell admin : `Add-LocalGroupMember -SID "S-1-5-32-578" -Member $env:USERNAME`,
+  puis déconnexion/reconnexion) : hyprv tourne alors sans UAC, ce qui est plus sûr. Sinon il
+  demande l'UAC au lancement ; dans ce cas, place son dossier dans un emplacement que seuls
+  les administrateurs peuvent modifier (ex. `C:\Program Files\hyprv-hardened`).
+- **Prérequis :** Windows 11 x64 (comme le projet d'origine), Hyper-V activé pour les VM (les hôtes
+  Bureau à distance fonctionnent sans).
+- Fourni « TEL QUEL », sans garantie (licence MIT).
 
 ---
 

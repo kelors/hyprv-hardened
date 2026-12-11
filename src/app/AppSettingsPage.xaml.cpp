@@ -574,8 +574,8 @@ namespace winrt::hyprv_app::implementation
             // full ApplyAppearance (which would tear down + rebuild
             // the controller per tick and stutter the drag). The
             // persist still happens via SetAppearance — that's cheap.
-            auto applyTintOnly = [weakWin](double opacity) {
-                if (auto win = weakWin.get())
+            auto applyTintOnly = [winSlot](double opacity) {
+                if (auto win = winSlot->get())
                     win->UpdateBackdropTintOpacity(opacity);
             };
             auto acrylicSlider = MakeSliderRow(

@@ -254,6 +254,7 @@ namespace winrt::hyprv_app::implementation
         void ToggleRail();
         void UpdatePanelStrips();
 
+    public:
         // ---- HyprV Hardnd: close button / notification-area icon ----------
         // Quit the whole app for real (update install, "Restart now"): the
         // close-button logic must not turn this into "hide in tray".
@@ -262,6 +263,7 @@ namespace winrt::hyprv_app::implementation
         // Restore the window from the notification area (or just bring it
         // to the front). Also used when a second instance is launched.
         void RestoreFromTray();
+    private:
         void ToggleInfoFlyout();
         // Refresh the rail's selection highlight to track the active tab.
         void SyncRailSelectionToActive();

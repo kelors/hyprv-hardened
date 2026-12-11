@@ -61,6 +61,8 @@ namespace hyprv::app::settings
         // What the window's close button does: 0 = ask (first time),
         // 1 = quit, 2 = keep running in the notification area.
         int closeAction = 0;
+        // Interface language: 0 = Windows language, 1 = English, 2 = French.
+        int language = 0;
     };
 
     // VM debugger launch — a niche feature (gated by `enabled`, off by
@@ -264,6 +266,8 @@ namespace hyprv::app::settings
         void SetCheckForUpdates(bool on);
         std::wstring SkippedUpdateTag() const;
         int  CloseAction() const;
+        int  Language() const;
+        void SetLanguage(int lang);
         void SetCloseAction(int action);
         void SetSkippedUpdateTag(std::wstring const& tag);
         void SetKeepHomeTabOpen(bool on);

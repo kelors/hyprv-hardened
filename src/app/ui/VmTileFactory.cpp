@@ -22,6 +22,7 @@
 #include <chrono>
 #include <functional>
 #include <string>
+#include "../i18n/I18n.h"
 
 extern void HyprvAppLog(const wchar_t* fmt, ...);
 
@@ -276,10 +277,10 @@ namespace hyprv::app::ui
         // ---- Power (graceful actions above the line, hard actions below) ---
         // Start / Resume covers Off→Running, Saved→Running (resume), and
         // Paused→Running (resume). Greyed in any other state.
-        auto startItem = addItem(L"Start / Resume",         L"\xE768", canStart, [vmGuid] {
+        auto startItem = addItem(TR(L"Start / Resume"),         L"\xE768", canStart, [vmGuid] {
             hyprv::app::vm::VMManager::Instance().RequestStateChange(std::wstring{vmGuid.c_str()}, hyprv::app::vm::VmStateChange::Enabled); });
         // Pause (Quiesce) only valid from Running.
-        auto pauseItem = addItem(L"Pause",                  L"\xE769", vmRunning, [vmGuid] {
+        auto pauseItem = addItem(TR(L"Pause"),                  L"\xE769", vmRunning, [vmGuid] {
             hyprv::app::vm::VMManager::Instance().RequestStateChange(std::wstring{vmGuid.c_str()}, hyprv::app::vm::VmStateChange::Quiesce); });
         // Save = suspend-to-disk. Confirmation defaults OFF (reversible —
         // Resume restores the same session) but users can opt in. The
@@ -287,15 +288,15 @@ namespace hyprv::app::ui
         // dialog turned on, since the rationale to confirm at all is
         // "don't confuse with snapshot".
         // Save (Offline) suspends-to-disk; needs the VM running.
-        auto saveItem = addItem(L"Save",                   L"\xE74E", vmRunning, [vmGuid, vmName, weakWindow] {
+        auto saveItem = addItem(TR(L"Save"),                   L"\xE74E", vmRunning, [vmGuid, vmName, weakWindow] {
             std::wstring body =
-                L"Save the running state of \"" + std::wstring{ vmName.c_str() } +
-                L"\" to disk and stop it?\n\n"
+                TR(L"Save the running state of \"") + std::wstring{ vmName.c_str() } +
+                TR(L"\" to disk and stop it?\n\n"
                 L"Different from a snapshot: Save suspends the VM, writes its memory to disk, "
                 L"and powers it down. Resume restores the same session. To capture a point-in-time "
-                L"copy you can roll back to, use Take snapshot instead.";
+                L"copy you can roll back to, use Take snapshot instead.");
             hyprv::app::ui::ConfirmAndAct(weakWindow, L"save",
-                L"Save virtual machine", body, L"Save",
+                TR(L"Save virtual machine"), body, TR(L"Save"),
                 [vmGuid] {
                     hyprv::app::vm::VMManager::Instance().RequestStateChange(
                         std::wstring{ vmGuid.c_str() },
@@ -306,13 +307,13 @@ namespace hyprv::app::ui
         // ON by default — in-progress work in guest apps that don't
         // auto-save can be lost. ICs prompt the guest to close apps but
         // some apps will discard unsaved changes on close.
-        auto restartItem = addItem(L"Restart",                L"\xE72C", vmRunning, [vmGuid, vmName, weakWindow] {
+        auto restartItem = addItem(TR(L"Restart"),                L"\xE72C", vmRunning, [vmGuid, vmName, weakWindow] {
             std::wstring body =
-                L"Restart \"" + std::wstring{ vmName.c_str() } + L"\"?\n\n"
+                TR(L"Restart \"") + std::wstring{ vmName.c_str() } + TR(L"\"?\n\n"
                 L"Sends a graceful reboot request through integration services. Unsaved work in "
-                L"guest applications may be lost if those apps don't prompt to save before exit.";
+                L"guest applications may be lost if those apps don't prompt to save before exit.");
             hyprv::app::ui::ConfirmAndAct(weakWindow, L"restart",
-                L"Restart virtual machine", body, L"Restart",
+                TR(L"Restart virtual machine"), body, TR(L"Restart"),
                 [vmGuid] {
                     hyprv::app::vm::VMManager::Instance().RequestStateChange(
                         std::wstring{ vmGuid.c_str() },
@@ -321,13 +322,13 @@ namespace hyprv::app::ui
         });
         // Shut down = graceful power-off via integration services.
         // Confirmation ON by default for the same reason as Restart.
-        auto shutdownItem = addItem(L"Shut down",              L"\xE7E8", vmRunning, [vmGuid, vmName, weakWindow] {
+        auto shutdownItem = addItem(TR(L"Shut down"),              L"\xE7E8", vmRunning, [vmGuid, vmName, weakWindow] {
             std::wstring body =
-                L"Shut down \"" + std::wstring{ vmName.c_str() } + L"\"?\n\n"
+                TR(L"Shut down \"") + std::wstring{ vmName.c_str() } + TR(L"\"?\n\n"
                 L"Sends a graceful shutdown request through integration services. Unsaved work in "
-                L"guest applications may be lost if those apps don't prompt to save before exit.";
+                L"guest applications may be lost if those apps don't prompt to save before exit.");
             hyprv::app::ui::ConfirmAndAct(weakWindow, L"shutdown",
-                L"Shut down virtual machine", body, L"Shut down",
+                TR(L"Shut down virtual machine"), body, TR(L"Shut down"),
                 [vmGuid] {
                     // Graceful guest shutdown via integration services
                     // (Msvm_ShutdownComponent::InitiateShutdown), NOT
@@ -347,14 +348,14 @@ namespace hyprv::app::ui
         // graceful Restart works.
         // Reset / Turn off (hard) are valid from Running OR Paused — both
         // hold guest memory, both can be "yanked".
-        auto resetItem = addItem(L"Reset",                  L"\xE777", vmRunning || vmPaused, [vmGuid, vmName, weakWindow] {
+        auto resetItem = addItem(TR(L"Reset"),                  L"\xE777", vmRunning || vmPaused, [vmGuid, vmName, weakWindow] {
             std::wstring body =
-                L"Hard-reset \"" + std::wstring{ vmName.c_str() } + L"\"?\n\n"
+                TR(L"Hard-reset \"") + std::wstring{ vmName.c_str() } + TR(L"\"?\n\n"
                 L"Equivalent to pressing the physical reset button — the guest gets no chance to "
                 L"flush disk caches or shut down cleanly. Unsaved work in guest applications will "
-                L"be lost. Use Restart for a graceful reboot via integration services.";
+                L"be lost. Use Restart for a graceful reboot via integration services.");
             hyprv::app::ui::ConfirmAndAct(weakWindow, L"reset",
-                L"Reset virtual machine", body, L"Reset",
+                TR(L"Reset virtual machine"), body, TR(L"Reset"),
                 [vmGuid] {
                     hyprv::app::vm::VMManager::Instance().RequestStateChange(
                         std::wstring{ vmGuid.c_str() },
@@ -373,14 +374,14 @@ namespace hyprv::app::ui
         // (like Hyper-V Manager) needs Shut down to go through
         // Msvm_ShutdownComponent::InitiateShutdown, which leaves the VM
         // "Running" until the guest halts — tracked as a follow-up.
-        auto turnOffItem = addItem(L"Turn off",               L"\xE7E8", vmRunning || vmPaused, [vmGuid, vmName, weakWindow] {
+        auto turnOffItem = addItem(TR(L"Turn off"),               L"\xE7E8", vmRunning || vmPaused, [vmGuid, vmName, weakWindow] {
             std::wstring body =
-                L"Turn off \"" + std::wstring{ vmName.c_str() } + L"\"?\n\n"
+                TR(L"Turn off \"") + std::wstring{ vmName.c_str() } + TR(L"\"?\n\n"
                 L"Equivalent to pulling the power cable — the guest gets no chance to flush disk "
                 L"caches or shut down cleanly. Unsaved work in guest applications will be lost. "
-                L"Use Shut down for a graceful power-off via integration services.";
+                L"Use Shut down for a graceful power-off via integration services.");
             hyprv::app::ui::ConfirmAndAct(weakWindow, L"turnOff",
-                L"Turn off virtual machine", body, L"Turn off",
+                TR(L"Turn off virtual machine"), body, TR(L"Turn off"),
                 [vmGuid] {
                     hyprv::app::vm::VMManager::Instance().RequestStateChange(
                         std::wstring{ vmGuid.c_str() },
@@ -390,33 +391,33 @@ namespace hyprv::app::ui
         // Delete VM — irreversible, only enabled from Off. Hyper-V refuses
         // to remove a VM that isn't powered off; greying communicates that
         // without needing a separate "must be off first" info dialog.
-        auto deleteItem = addItem(L"Delete VM...",           L"\xE74D", vmOff, [vmGuid, vmName, weakWindow] {
+        auto deleteItem = addItem(TR(L"Delete VM..."),           L"\xE74D", vmOff, [vmGuid, vmName, weakWindow] {
             std::wstring guid{ vmGuid.c_str() };
             std::wstring name{ vmName.c_str() };
             std::wstring body =
-                L"Permanently delete \"" + name + L"\"?\n\n"
+                TR(L"Permanently delete \"") + name + TR(L"\"?\n\n"
                 L"This removes the VM's configuration and snapshots. By default its "
                 L"virtual hard disks are left on disk — tick the box below to delete "
-                L"those files too (this cannot be undone).";
+                L"those files too (this cannot be undone).");
             // hyprv-hardened: say exactly which files the checkbox would delete
             // (attached disks + their differencing parents) and which are kept
             // because another VM uses them.
             {
                 auto plan = hyprv::app::vm::VMManager::Instance().PlanDiskDeletion(guid);
                 if (!plan.ok)
-                    body += L"\n\nThe disk files could not be analysed, so none would be deleted.";
+                    body += TR(L"\n\nThe disk files could not be analysed, so none would be deleted.");
                 else
                 {
                     if (!plan.toDelete.empty())
                     {
-                        body += L"\n\nFiles deleted if the box is ticked:";
+                        body += TR(L"\n\nFiles deleted if the box is ticked:");
                         for (auto const& f : plan.toDelete) body += L"\n\x2022 " + f;
                     }
                     else
-                        body += L"\n\nNo disk file would be deleted.";
+                        body += TR(L"\n\nNo disk file would be deleted.");
                     if (!plan.kept.empty())
                     {
-                        body += L"\n\nAlways kept:";
+                        body += TR(L"\n\nAlways kept:");
                         for (auto const& [f, why] : plan.kept)
                             body += L"\n\x2022 " + f + L"  (" + why + L")";
                     }
@@ -426,9 +427,9 @@ namespace hyprv::app::ui
             // Defaults OFF so a careless click never erases disks. Pass-through
             // (physical) disks are never deleted (no file).
             hyprv::app::ui::ConfirmAndActWithCheckbox(weakWindow, L"deleteVm",
-                L"Delete VM", body,
-                L"Also delete the virtual hard disks", /*initiallyChecked*/ false,
-                L"Delete",
+                TR(L"Delete VM"), body,
+                TR(L"Also delete the virtual hard disks"), /*initiallyChecked*/ false,
+                TR(L"Delete"),
                 [guid](bool deleteVhds) {
                     hyprv::app::vm::VMManager::Instance().DestroyVM(guid, deleteVhds);
                 });
@@ -468,7 +469,7 @@ namespace hyprv::app::ui
         };
         ToggleMenuFlyoutItem enhancedToggle;
         {
-            enhancedToggle.Text(L"Enhanced session");
+            enhancedToggle.Text(TR(L"Enhanced session"));
             enhancedToggle.FontSize(12);
             enhancedToggle.MinHeight(28);
             enhancedToggle.Padding({ 4, 2, 8, 2 });
@@ -517,7 +518,7 @@ namespace hyprv::app::ui
         // enabled when this VM has debugger args. Launches the configured
         // command detached. Both states re-evaluated in menu.Opening.
         const bool dbgEnabled = settings.DebuggerEnabled();
-        auto debuggerItem = addItem(L"Launch debugger",        L"\xEBE8",
+        auto debuggerItem = addItem(TR(L"Launch debugger"),        L"\xEBE8",
             dbgEnabled && !settings.VmDebuggerArgs(guidW).empty(), [guidW] {
             unsigned long err = LaunchVmDebugger(guidW);
             if (err) HyprvAppLog(L"[menu] debugger launch failed err=%lu", err);
@@ -530,7 +531,7 @@ namespace hyprv::app::ui
         // visibly grey these (and vice-versa) until the next rail rebuild.
         MenuFlyoutItem ctrlAltDelItem;
         {
-            ctrlAltDelItem.Text(L"Send Ctrl+Alt+Del");
+            ctrlAltDelItem.Text(TR(L"Send Ctrl+Alt+Del"));
             ctrlAltDelItem.FontSize(12);
             ctrlAltDelItem.MinHeight(28);
             ctrlAltDelItem.Padding({ 4, 2, 8, 2 });
@@ -548,7 +549,7 @@ namespace hyprv::app::ui
         }
         MenuFlyoutItem typeClipboardItem;
         {
-            typeClipboardItem.Text(L"Type clipboard");
+            typeClipboardItem.Text(TR(L"Type clipboard"));
             typeClipboardItem.FontSize(12);
             typeClipboardItem.MinHeight(28);
             typeClipboardItem.Padding({ 4, 2, 8, 2 });
@@ -578,7 +579,7 @@ namespace hyprv::app::ui
         // Running, Paused) — disabled only when the VM is missing or
         // mid-transition (Hyper-V rejects snapshot ops during a job).
         const bool canSnapshot = vmExists && !vmTransitioning;
-        auto takeSnapItem = addItem(L"Take snapshot",          L"\xE722", canSnapshot, [vmGuid] {
+        auto takeSnapItem = addItem(TR(L"Take snapshot"),          L"\xE722", canSnapshot, [vmGuid] {
             hyprv::app::vm::VMManager::Instance().TakeSnapshot(
                 std::wstring{ vmGuid.c_str() });
         });
@@ -586,7 +587,7 @@ namespace hyprv::app::ui
         // existence + presence of snapshots.
         const bool canRevert = canSnapshot && vmExists
             && !vmOpt->snapshots.empty();
-        auto revertItem = addItem(L"Revert to last snapshot", L"\xE7A7", canRevert, [vmGuid, weakWindow] {
+        auto revertItem = addItem(TR(L"Revert to last snapshot"), L"\xE7A7", canRevert, [vmGuid, weakWindow] {
             // Find the most recent snapshot for this VM and apply it. Needs
             // a XamlRoot for the confirmation dialog, hence weakWindow.
             auto win = weakWindow.get();
@@ -609,11 +610,11 @@ namespace hyprv::app::ui
             std::wstring path = snaps[bestIdx].path;
             std::wstring name = snaps[bestIdx].elementName;
             std::wstring body =
-                L"Revert to \"" +
-                (name.empty() ? std::wstring{ L"the most recent snapshot" } : name) +
-                L"\"?\n\nThe virtual machine's current state will be lost.";
+                TR(L"Revert to \"") +
+                (name.empty() ? std::wstring{ TR(L"the most recent snapshot") } : name) +
+                TR(L"\"?\n\nThe virtual machine's current state will be lost.");
             hyprv::app::ui::ConfirmAndAct(weakWindow, L"revertToLastSnapshot",
-                L"Revert to snapshot", body, L"Revert",
+                TR(L"Revert to snapshot"), body, TR(L"Revert"),
                 [path, vmGuid] {
                     hyprv::app::vm::VMManager::Instance().ApplySnapshot(
                         std::wstring{ vmGuid.c_str() }, path);
@@ -626,7 +627,7 @@ namespace hyprv::app::ui
         // Edit hardware: launch the modal settings dialog. Wires through a
         // weak_ref so the menu (which can outlive the surface that built
         // it) doesn't keep the window alive past close.
-        addItem(L"Settings...",            L"\xE713", vmExists, [vmGuid, weakWindow] {
+        addItem(TR(L"Settings..."),            L"\xE713", vmExists, [vmGuid, weakWindow] {
             auto win = weakWindow.get();
             if (!win) return;
             auto root = win->Content() ? win->Content().XamlRoot() : nullptr;
@@ -790,14 +791,14 @@ namespace hyprv::app::ui
             menu.Items().Append(item);
         };
 
-        addItem(L"Connect", L"\xE8AF", [address, weakWindow] {
+        addItem(TR(L"Connect"), L"\xE8AF", [address, weakWindow] {
             if (auto win = weakWindow.get()) win->OpenRemoteHostTab(address);
         });
-        addItem(L"Edit…", L"\xE70F", [address, weakWindow] {
+        addItem(TR(L"Edit…"), L"\xE70F", [address, weakWindow] {
             if (auto win = weakWindow.get()) win->OpenRemoteHostDialog(address);
         });
         menu.Items().Append(MenuFlyoutSeparator{});
-        addItem(L"Forget", L"\xE74D", [address, weakWindow] {
+        addItem(TR(L"Forget"), L"\xE74D", [address, weakWindow] {
             if (auto win = weakWindow.get()) win->ForgetRemoteHost(address);
         });
 

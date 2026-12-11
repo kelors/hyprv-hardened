@@ -6,6 +6,7 @@
 #include <unordered_set>
 
 #include <winrt/Windows.Data.Xml.Dom.h>
+#include "../i18n/I18n.h"
 
 extern void HyprvAppLog(const wchar_t* fmt, ...);
 
@@ -132,13 +133,13 @@ namespace hyprv::app::vm
         switch (m_connectStatus)
         {
         case ConnectStatus::HyperVUnavailable:
-            return L"Hyper-V isn't enabled on this PC. Turn it on in Windows Features "
-                   L"and restart HyprV Hardnd.";
+            return TR(L"Hyper-V isn't enabled on this PC. Turn it on in Windows Features "
+                   L"and restart HyprV Hardnd.");
         case ConnectStatus::AccessDenied:
-            return L"HyprV Hardnd can't access Hyper-V. Run it as administrator, or add your "
-                   L"account to the Hyper-V Administrators group and sign back in.";
+            return TR(L"HyprV Hardnd can't access Hyper-V. Run it as administrator, or add your "
+                   L"account to the Hyper-V Administrators group and sign back in.");
         case ConnectStatus::Other:
-            return L"Couldn't connect to Hyper-V on this PC. " + m_connectDetail;
+            return TR(L"Couldn't connect to Hyper-V on this PC. ") + m_connectDetail;
         case ConnectStatus::Ok:
         default:
             return L"";
@@ -1552,7 +1553,7 @@ namespace hyprv::app::vm
                     if (!ok)
                     {
                         std::wstring msg = desc.empty()
-                            ? std::wstring{ L"The operation failed." }
+                            ? std::wstring{ TR(L"The operation failed.") }
                             : CleanJobError(desc);
                         NotifyError(vmName, msg);
                     }
@@ -1611,7 +1612,7 @@ namespace hyprv::app::vm
                     if (!ok)
                     {
                         std::wstring msg = desc.empty()
-                            ? (L"Couldn't " + actionLabel + L".")
+                            ? (TR(L"Couldn't ") + actionLabel + L".")
                             : CleanJobError(desc);
                         NotifyError(vmName, msg);
                     }
@@ -1728,8 +1729,8 @@ namespace hyprv::app::vm
             {
                 // WMI rejected the request up front (e.g. 32775 invalid state).
                 NotifyError(vmName,
-                    L"The requested operation could not be started (Hyper-V "
-                    L"returned error " + std::to_wstring(ret) + L").");
+                    TR(L"The requested operation could not be started (Hyper-V "
+                    L"returned error ") + std::to_wstring(ret) + L").");
                 return false;
             }
             return true;   // ret == 0: synchronous success
@@ -1779,14 +1780,14 @@ namespace hyprv::app::vm
             if (ret == 4096)
             {
                 std::wstring jobPath = out.GetString(L"Job").value_or(std::wstring{});
-                MarkPendingStateChange(guid, L"Taking snapshot…");
-                WatchJob(std::move(jobPath), guid, vmName, L"create the snapshot");
+                MarkPendingStateChange(guid, TR(L"Taking snapshot…"));
+                WatchJob(std::move(jobPath), guid, vmName, TR(L"create the snapshot"));
                 return true;
             }
             if (ret != 0)
             {
                 NotifyError(vmName,
-                    L"Couldn't create the snapshot (Hyper-V returned error "
+                    TR(L"Couldn't create the snapshot (Hyper-V returned error ")
                     + std::to_wstring(ret) + L").");
                 return false;
             }
@@ -1811,7 +1812,7 @@ namespace hyprv::app::vm
         auto vmOpt = GetByGuid(vmGuid);
         if (!vmOpt || !(vmOpt->IsOff() || vmOpt->IsSaved()))
         {
-            MarkPendingStateChange(vmGuid, L"Reverting snapshot…");
+            MarkPendingStateChange(vmGuid, TR(L"Reverting snapshot…"));
             SaveThenApplySnapshot(vmGuid, snapshotPath, vmName);
             return true;
         }
@@ -1829,14 +1830,14 @@ namespace hyprv::app::vm
             if (ret == 4096)
             {
                 std::wstring jobPath = out.GetString(L"Job").value_or(std::wstring{});
-                MarkPendingStateChange(vmGuid, L"Applying snapshot…");
-                WatchJob(std::move(jobPath), vmGuid, vmName, L"apply the snapshot");
+                MarkPendingStateChange(vmGuid, TR(L"Applying snapshot…"));
+                WatchJob(std::move(jobPath), vmGuid, vmName, TR(L"apply the snapshot"));
                 return true;
             }
             if (ret != 0)
             {
                 NotifyError(vmName,
-                    L"Couldn't apply the snapshot (Hyper-V returned error "
+                    TR(L"Couldn't apply the snapshot (Hyper-V returned error ")
                     + std::to_wstring(ret) + L").");
                 return false;
             }
@@ -1897,7 +1898,7 @@ namespace hyprv::app::vm
                 auto rows = scope.Query(csWql.c_str());
                 if (rows.empty())
                 {
-                    errMsg = L"The virtual machine was not found.";
+                    errMsg = TR(L"The virtual machine was not found.");
                 }
                 else
                 {
@@ -1910,9 +1911,9 @@ namespace hyprv::app::vm
                         resumeAfter = true;
                         HyprvAppLog(L"[vmm] SaveThenApply: saving vm=%s", vmName.c_str());
                         if (!requestState(scope, 6))
-                            errMsg = L"Couldn't save the virtual machine.";
+                            errMsg = TR(L"Couldn't save the virtual machine.");
                         else if (!waitForState(scope, 6 /*Saved*/, 480 /*~120 s*/))
-                            errMsg = L"The virtual machine didn't finish saving.";
+                            errMsg = TR(L"The virtual machine didn't finish saving.");
                     }
                 }
                 // 2) Apply the snapshot (own MTA snapshot service — gotcha #8).
@@ -1921,7 +1922,7 @@ namespace hyprv::app::vm
                     auto snap = scope.GetByPath(snapshotPath.c_str());
                     if (!snap)
                     {
-                        errMsg = L"The snapshot could not be found.";
+                        errMsg = TR(L"The snapshot could not be found.");
                     }
                     else
                     {
@@ -1941,13 +1942,13 @@ namespace hyprv::app::vm
                                 {
                                     auto [ok, desc] = WaitForJob(scope, job);
                                     if (!ok) errMsg = desc.empty()
-                                        ? std::wstring{ L"Couldn't apply the snapshot." }
+                                        ? std::wstring{ TR(L"Couldn't apply the snapshot.") }
                                         : CleanJobError(desc);
                                 }
                         }
                         else if (ret != 0)
                         {
-                            errMsg = L"Couldn't apply the snapshot (Hyper-V returned error "
+                            errMsg = TR(L"Couldn't apply the snapshot (Hyper-V returned error ")
                                    + std::to_wstring(ret) + L").";
                         }
                     }
@@ -1972,7 +1973,7 @@ namespace hyprv::app::vm
             catch (hyprv::wmi::WmiException const& e)
             {
                 HyprvAppLog(L"[vmm] SaveThenApply exception: %s", e.whatW.c_str());
-                errMsg = L"The operation failed.";
+                errMsg = TR(L"The operation failed.");
             }
             catch (...) {}
             if (!errMsg.empty()) NotifyError(vmName, errMsg);
@@ -2044,16 +2045,16 @@ namespace hyprv::app::vm
             {
                 std::wstring jobPath = out.GetString(L"Job").value_or(std::wstring{});
                 MarkPendingStateChange(vmGuid,
-                    subtree ? L"Deleting snapshot subtree…" : L"Deleting snapshot…");
+                    subtree ? TR(L"Deleting snapshot subtree…") : TR(L"Deleting snapshot…"));
                 WatchJob(std::move(jobPath), vmGuid, vmName,
-                         subtree ? L"delete the snapshot subtree"
-                                 : L"delete the snapshot");
+                         subtree ? TR(L"delete the snapshot subtree")
+                                 : TR(L"delete the snapshot"));
                 return true;
             }
             if (ret != 0)
             {
                 NotifyError(vmName,
-                    L"Couldn't delete the snapshot (Hyper-V returned error "
+                    TR(L"Couldn't delete the snapshot (Hyper-V returned error ")
                     + std::to_wstring(ret) + L").");
                 return false;
             }
@@ -2204,7 +2205,7 @@ namespace hyprv::app::vm
                         DWORD e = GetLastError();
                         if (e == ERROR_FILE_NOT_FOUND || e == ERROR_PATH_NOT_FOUND) break;
                         throw hyprv::wmi::WmiException(HRESULT_FROM_WIN32(e),
-                            L"Can't read " + cur);
+                            TR(L"Can't read ") + cur);
                     }
                     cur = parentOf(cur);
                 }
@@ -2277,7 +2278,7 @@ namespace hyprv::app::vm
                     if (i > 0 && !isCheckpointDisk(chain[i]) && !isOwnRef(chain[i]))
                     {
                         plan.kept.emplace_back(chain[i],
-                            L"parent disk not created for this VM (template / shared base)");
+                            TR(L"parent disk not created for this VM (template / shared base)"));
                         break;
                     }
                     addUnique(candidates, chain[i]);
@@ -2295,7 +2296,7 @@ namespace hyprv::app::vm
             {
                 auto it = protectedBy.find(hyprv::pure::NormPath(f));
                 if (it != protectedBy.end())
-                    plan.kept.emplace_back(f, L"used by another virtual machine or its checkpoint");
+                    plan.kept.emplace_back(f, TR(L"used by another virtual machine or its checkpoint"));
                 else
                     plan.toDelete.push_back(f);
             }
@@ -2368,14 +2369,14 @@ namespace hyprv::app::vm
                 MarkPendingStateChange(guid);   // blink the dot while the job runs
                 // The watcher deletes the VHD files once the destroy completes
                 // cleanly (the VM holds them open until then).
-                WatchJob(std::move(jobPath), guid, vmName, L"delete the virtual machine",
+                WatchJob(std::move(jobPath), guid, vmName, TR(L"delete the virtual machine"),
                          std::move(vhdFiles));
                 return true;
             }
             if (ret != 0)
             {
                 NotifyError(vmName,
-                    L"Couldn't delete the virtual machine (Hyper-V returned error "
+                    TR(L"Couldn't delete the virtual machine (Hyper-V returned error ")
                     + std::to_wstring(ret) + L").");
                 return false;
             }
@@ -2497,7 +2498,7 @@ namespace hyprv::app::vm
             else if (ret != 0)
             {
                 NotifyError(cfg.name,
-                    L"Couldn't create the virtual machine (Hyper-V returned error "
+                    TR(L"Couldn't create the virtual machine (Hyper-V returned error ")
                     + std::to_wstring(ret) + L").");
                 return {};
             }
@@ -2772,7 +2773,7 @@ namespace hyprv::app::vm
                         auto j = bgScope.GetByPath(jobPath.c_str());
                         if (!j) break;
                         if (caption.empty())
-                            caption = j.GetString(L"Caption").value_or(std::wstring{ L"Hyper-V operation" });
+                            caption = j.GetString(L"Caption").value_or(std::wstring{ TR(L"Hyper-V operation") });
                         auto st = j.GetUInt16(L"JobState").value_or(0);
                         if (st >= 7 && st != 11)
                         {
@@ -2789,7 +2790,7 @@ namespace hyprv::app::vm
                     }
                     if (finished && !ok && g_vmmAlive.load())
                         vmm.ReportBackgroundJobFailure(
-                            desc.empty() ? std::wstring(L"A Hyper-V operation failed after it was started.")
+                            desc.empty() ? std::wstring(TR(L"A Hyper-V operation failed after it was started."))
                                          : desc);
                 }
                 catch (...) {}
@@ -2801,8 +2802,8 @@ namespace hyprv::app::vm
                 jobPath.c_str());
             return { true, {} };
         }
-        return { false, L"The Hyper-V operation is still running "
-                        L"(it may still complete — check the VM in Hyper-V Manager)." };
+        return { false, TR(L"The Hyper-V operation is still running "
+                        L"(it may still complete — check the VM in Hyper-V Manager).") };
     }
 
     // Private helper: fetch the Msvm_MemorySettingData (or other resource

@@ -11,6 +11,7 @@
 #include <cmath>
 #include <format>
 #include <string>
+#include "i18n/I18n.h"
 
 using namespace winrt;
 using namespace Microsoft::UI::Xaml;
@@ -49,6 +50,7 @@ namespace winrt::hyprv_app::implementation
     RemoteHostTabPage::RemoteHostTabPage()
     {
         InitializeComponent();
+        hyprv::i18n::TranslateTree(*this);   // HyprV Hardnd: French UI
         m_uiQueue = Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread();
         Loaded([this](IInspectable const&, RoutedEventArgs const&) { OnLoaded(); });
     }
@@ -250,7 +252,7 @@ namespace winrt::hyprv_app::implementation
         if (!hostOpt)
         {
             m_hadConnectError = true;
-            m_lastErrorText   = L"This remote host is no longer in your saved list.";
+            m_lastErrorText   = TR(L"This remote host is no longer in your saved list.");
             ShowDisconnectedPlaceholder(m_lastErrorText, true);
             return;
         }
@@ -262,7 +264,7 @@ namespace winrt::hyprv_app::implementation
         if (GetFileAttributesW(rdphostPath.c_str()) == INVALID_FILE_ATTRIBUTES)
         {
             m_hadConnectError = true;
-            m_lastErrorText   = L"hyprv-rdphost.exe was not found next to the HyprV Hardnd executable.";
+            m_lastErrorText   = TR(L"hyprv-rdphost.exe was not found next to the HyprV Hardnd executable.");
             ShowDisconnectedPlaceholder(m_lastErrorText, true);
             return;
         }
@@ -276,7 +278,7 @@ namespace winrt::hyprv_app::implementation
         m_client->OnConnecting = [queue, weakSelf]
         {
             queue.TryEnqueue([weakSelf] {
-                if (auto self = weakSelf.get()) self->SetStatus(L"Connecting...");
+                if (auto self = weakSelf.get()) self->SetStatus(TR(L"Connecting..."));
             });
         };
         m_client->OnConnected = [queue, weakSelf](hyprv::app::ConnectedInfo const& c)
@@ -342,7 +344,7 @@ namespace winrt::hyprv_app::implementation
                     // The connect attempt never established. Surface it.
                     self->m_hadConnectError = true;
                     self->m_lastErrorText = desc.empty()
-                        ? std::wstring{ L"Couldn't connect to the remote host." }
+                        ? std::wstring{ TR(L"Couldn't connect to the remote host.") }
                         : desc;
                     self->ShowDisconnectedPlaceholder(self->m_lastErrorText, true);
                 }
@@ -357,13 +359,13 @@ namespace winrt::hyprv_app::implementation
                 switch (static_cast<hyprv::ipc::RdpErrorCode>(code))
                 {
                 case hyprv::ipc::RdpErrorCode::HostStartupFailed:
-                    msg = L"The session host couldn't start the connection to this host.";
+                    msg = TR(L"The session host couldn't start the connection to this host.");
                     break;
                 case hyprv::ipc::RdpErrorCode::ProtocolError:
-                    msg = L"An internal protocol error occurred between HyprV Hardnd and its session host.";
+                    msg = TR(L"An internal protocol error occurred between HyprV Hardnd and its session host.");
                     break;
                 default:
-                    msg = std::format(L"The remote session reported an error (code {}).", code);
+                    msg = std::wstring{ TR(L"The remote session reported an error") } + L" (code " + std::to_wstring(code) + L").";
                     break;
                 }
                 self->m_connecting      = false;
@@ -445,7 +447,7 @@ namespace winrt::hyprv_app::implementation
             m_client.reset();
             m_connecting      = false;
             m_hadConnectError = true;
-            m_lastErrorText   = L"Couldn't start the remote session host.";
+            m_lastErrorText   = TR(L"Couldn't start the remote session host.");
             ShowDisconnectedPlaceholder(m_lastErrorText, true);
         }
     }
@@ -497,14 +499,14 @@ namespace winrt::hyprv_app::implementation
     void RemoteHostTabPage::ShowConnectingPlaceholder()
     {
         // Spinner, no action button while the connect is in flight.
-        RenderPlaceholder(L"Connecting…", std::wstring{}, std::wstring{},
+        RenderPlaceholder(TR(L"Connecting…"), std::wstring{}, std::wstring{},
                           L'\0', /*showProgress*/ true, /*isError*/ false);
     }
 
     void RemoteHostTabPage::ShowDisconnectedPlaceholder(std::wstring const& detail, bool isError)
     {
-        const std::wstring state = isError ? L"Connection failed" : L"Disconnected";
-        const std::wstring label = isError ? L"Retry" : L"Reconnect";
+        const std::wstring state = isError ? TR(L"Connection failed") : TR(L"Disconnected");
+        const std::wstring label = isError ? TR(L"Retry") : TR(L"Reconnect");
         // 0xE72C = Segoe MDL2 Refresh glyph for the Retry / Reconnect button.
         RenderPlaceholder(state, detail, label, L'\xE72C',
                           /*showProgress*/ false, isError);
@@ -514,9 +516,9 @@ namespace winrt::hyprv_app::implementation
     {
         // Restored-but-not-yet-connected: host name + a Connect button.
         // 0xE8AF = Segoe MDL2 Remote glyph.
-        RenderPlaceholder(L"Not connected",
-                          L"Click Connect to start the remote session.",
-                          L"Connect", L'\xE8AF',
+        RenderPlaceholder(TR(L"Not connected"),
+                          TR(L"Click Connect to start the remote session."),
+                          TR(L"Connect"), L'\xE8AF',
                           /*showProgress*/ false, /*isError*/ false);
     }
 

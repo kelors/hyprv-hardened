@@ -11,6 +11,7 @@
 #include <winrt/Windows.System.h>
 
 #include <memory>
+#include "../i18n/I18n.h"
 
 extern void HyprvAppLog(const wchar_t* fmt, ...);
 
@@ -44,7 +45,7 @@ namespace
         dlg.Title(winrt::box_value(winrt::hstring{ title }));
         dlg.Content(winrt::box_value(winrt::hstring{ body }));
         dlg.PrimaryButtonText(winrt::hstring{ primaryButtonText });
-        dlg.CloseButtonText(L"Cancel");
+        dlg.CloseButtonText(TR(L"Cancel"));
         // DefaultButton=Close: Enter dismisses without firing the destructive
         // path. The user has to click the primary button deliberately.
         dlg.DefaultButton(ContentDialogButton::Close);
@@ -99,7 +100,7 @@ namespace
         dlg.Title(winrt::box_value(winrt::hstring{ title }));
         dlg.Content(panel);
         dlg.PrimaryButtonText(winrt::hstring{ primaryButtonText });
-        dlg.CloseButtonText(L"Cancel");
+        dlg.CloseButtonText(TR(L"Cancel"));
         dlg.DefaultButton(ContentDialogButton::Close);
         dlg.XamlRoot(root);
         dlg.RequestedTheme(parentTheme);
@@ -169,7 +170,7 @@ namespace
         dlg.Title(winrt::box_value(winrt::hstring{ title }));
         dlg.Content(panel);
         dlg.PrimaryButtonText(winrt::hstring{ primaryButtonText });
-        dlg.CloseButtonText(L"Cancel");
+        dlg.CloseButtonText(TR(L"Cancel"));
         dlg.DefaultButton(ContentDialogButton::Primary);
         dlg.XamlRoot(root);
         dlg.RequestedTheme(parentTheme);

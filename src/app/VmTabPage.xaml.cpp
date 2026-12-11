@@ -20,6 +20,7 @@
 #include <cstdio>
 #include <format>
 #include <string>
+#include "i18n/I18n.h"
 
 using namespace winrt;
 using namespace Microsoft::UI::Xaml;
@@ -90,6 +91,7 @@ namespace winrt::hyprv_app::implementation
     VmTabPage::VmTabPage()
     {
         InitializeComponent();
+        hyprv::i18n::TranslateTree(*this);   // HyprV Hardnd: French UI
         Log(L"[tab] VmTabPage ctor");
         m_uiQueue = Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread();
 
@@ -445,7 +447,7 @@ namespace winrt::hyprv_app::implementation
         // "Restoring (N%)" / "Starting..." text driven from WMI.
         using namespace Microsoft::UI::Xaml;
         if (placeholderState())
-            placeholderState().Text(winrt::hstring{ L"Starting..." });
+            placeholderState().Text(winrt::hstring{ TR(L"Starting...") });
         if (placeholderHint())
             placeholderHint().Visibility(Visibility::Collapsed);
         if (placeholderStart())
@@ -489,7 +491,7 @@ namespace winrt::hyprv_app::implementation
         if (!detail.empty())
             m_lastErrorText = detail;
         if (m_lastErrorText.empty())
-            m_lastErrorText = L"The remote session was disconnected.";
+            m_lastErrorText = TR(L"The remote session was disconnected.");
         HyprvAppLog(L"[tab] connect error vm=%s: %s",
             m_vmGuid.c_str(), m_lastErrorText.c_str());
         // The session/child is dead — tear it down so Retry respawns cleanly.
@@ -498,7 +500,7 @@ namespace winrt::hyprv_app::implementation
         std::wstring name;
         if (auto vo = hyprv::app::vm::VMManager::Instance().GetByGuid(m_vmGuid))
             name = vo->elementName;
-        if (name.empty()) name = L"(no name)";
+        if (name.empty()) name = TR(L"(no name)");
         RenderErrorPlaceholder(name);
     }
 
@@ -529,7 +531,7 @@ namespace winrt::hyprv_app::implementation
         if (!infoRoot()) return;
         if (auto sp = placeholderSpinner()) sp.Visibility(Visibility::Collapsed);
         placeholderVmName().Text(winrt::hstring{ vmName });
-        placeholderState().Text(winrt::hstring{ L"Connection failed" });
+        placeholderState().Text(winrt::hstring{ TR(L"Connection failed") });
         if (auto b = BrushFromTheme(L"SystemFillColorCriticalBrush"))
             placeholderState().Foreground(b);
         if (m_lastErrorText.empty())
@@ -557,13 +559,13 @@ namespace winrt::hyprv_app::implementation
         using S = hyprv::app::vm::VmState;
         switch (s)
         {
-        case S::Starting:    return L"Starting...";
-        case S::Stopping:    return L"Stopping...";
-        case S::Saving:      return L"Saving...";
-        case S::FastSaving:  return L"Saving...";
-        case S::Pausing:     return L"Pausing...";
-        case S::Resuming:    return L"Resuming...";
-        case S::Reset:       return L"Resetting...";
+        case S::Starting:    return TR(L"Starting...");
+        case S::Stopping:    return TR(L"Stopping...");
+        case S::Saving:      return TR(L"Saving...");
+        case S::FastSaving:  return TR(L"Saving...");
+        case S::Pausing:     return TR(L"Pausing...");
+        case S::Resuming:    return TR(L"Resuming...");
+        case S::Reset:       return TR(L"Resetting...");
         default:             return {};
         }
     }
@@ -632,7 +634,7 @@ namespace winrt::hyprv_app::implementation
             // "still working".
             std::wstring coldName = placeholderVmName()
                 ? std::wstring{ placeholderVmName().Text() } : std::wstring{};
-            if (coldName.empty()) coldName = L"Loading...";
+            if (coldName.empty()) coldName = TR(L"Loading...");
             showPlaceholder(coldName, std::wstring{}, std::wstring{},
                             /*showStartButton*/ false, /*showSpinner*/ true);
             m_lastState = hyprv::app::vm::VmState::Unknown;
@@ -644,8 +646,8 @@ namespace winrt::hyprv_app::implementation
         if (!vmOpt)
         {
             TearDownClient();
-            showPlaceholder(L"(missing VM)",
-                            L"This VM is no longer registered with Hyper-V.",
+            showPlaceholder(TR(L"(missing VM)"),
+                            TR(L"This VM is no longer registered with Hyper-V."),
                             std::wstring{}, false);
             m_lastState = hyprv::app::vm::VmState::Unknown;
             return;
@@ -653,7 +655,7 @@ namespace winrt::hyprv_app::implementation
 
         auto const& vm = *vmOpt;
         std::wstring displayName = vm.elementName.empty()
-            ? std::wstring{ L"(no name)" }
+            ? std::wstring{ TR(L"(no name)") }
             : vm.elementName;
 
         // Optimistic pre-connect bookkeeping: once the VM is actually Running,
@@ -712,7 +714,7 @@ namespace winrt::hyprv_app::implementation
                 if (vm.IsRunning())
                     hidePlaceholder();
                 else
-                    showPlaceholder(displayName, L"Starting...", std::wstring{}, false);
+                    showPlaceholder(displayName, TR(L"Starting..."), std::wstring{}, false);
                 StartConnection();
             }
             else if (m_connected)
@@ -726,7 +728,7 @@ namespace winrt::hyprv_app::implementation
                 // "Connecting..." once it's Running, over the rdpHost Border
                 // until OnConnected flips m_connected and the popup goes live.
                 showPlaceholder(displayName,
-                                vm.IsRunning() ? L"Connecting..." : L"Starting...",
+                                vm.IsRunning() ? TR(L"Connecting...") : TR(L"Starting..."),
                                 std::wstring{}, false);
             }
             m_lastState = vm.state;
@@ -749,7 +751,7 @@ namespace winrt::hyprv_app::implementation
         std::wstring stateLine = vm.statusText;
         if (stateLine.empty()) stateLine = vm.StableStatusLabel();
         if (stateLine.empty()) stateLine = TransitionStateLabel(vm.state);
-        if (stateLine.empty()) stateLine = L"Not running";
+        if (stateLine.empty()) stateLine = TR(L"Not running");
 
         // Whether Hyper-V is actively running a job against this VM. WMI
         // populates statusText from Msvm_SummaryInformation.AsynchronousTasks
@@ -779,13 +781,13 @@ namespace winrt::hyprv_app::implementation
         // Override the placeholder text to "Starting..." while the latch is
         // held — the WMI snapshot can still report the prior stable state
         // for a tick after the click, and "Saved" + no button feels broken.
-        if (m_startRequested) stateLine = L"Starting...";
+        if (m_startRequested) stateLine = TR(L"Starting...");
 
         // Show Start only when the VM is in a stable off/saved/paused state
         // AND no job is running AND we're not still in the post-click latch.
         bool showStart = stableNotRunning && !m_startRequested && !jobInFlight;
         std::wstring hint = showStart
-            ? std::wstring{ L"Start this VM to connect." }
+            ? std::wstring{ TR(L"Start this VM to connect.") }
             : std::wstring{};
         showPlaceholder(displayName, stateLine, hint, showStart);
         m_lastState = vm.state;
@@ -1012,7 +1014,7 @@ namespace winrt::hyprv_app::implementation
         if (GetFileAttributesW(rdphostPath.c_str()) == INVALID_FILE_ATTRIBUTES)
         {
             Log(L"[main] rdphost not found");
-            SetStatus(L"hyprv-rdphost.exe not found next to the HyprV Hardnd executable");
+            SetStatus(TR(L"hyprv-rdphost.exe not found next to the HyprV Hardnd executable"));
             return;
         }
 
@@ -1043,7 +1045,7 @@ namespace winrt::hyprv_app::implementation
             HyprvAppLog(L"[cb] OnConnecting (rx thread); enqueueing");
             bool ok = queue.TryEnqueue([weakSelf, gen] {
                 HyprvAppLog(L"[ui] Connecting marshaled");
-                if (auto self = weakSelf.get(); self && self->m_clientGen == gen) self->SetStatus(L"Connecting...");
+                if (auto self = weakSelf.get(); self && self->m_clientGen == gen) self->SetStatus(TR(L"Connecting..."));
             });
             HyprvAppLog(L"[cb] OnConnecting TryEnqueue=%d", ok ? 1 : 0);
         };
@@ -1289,7 +1291,7 @@ namespace winrt::hyprv_app::implementation
                             self->ShowConnectError(desc);
                             return;   // stop churning; the user must Retry
                         }
-                        self->SetStatus(winrt::hstring{ L"Reconnecting..." });
+                        self->SetStatus(winrt::hstring{ TR(L"Reconnecting...") });
                         // Reconnect FAST from a basic (console) session so a
                         // guest reboot's early-boot screen is caught — notably
                         // the "Press any key to boot from CD" prompt during an OS
@@ -1312,7 +1314,7 @@ namespace winrt::hyprv_app::implementation
                         // mstscax couldn't attach — but a start we kicked is in
                         // flight. Keep retrying fast so we attach the instant the
                         // VM's console comes up and catch the boot screen.
-                        self->SetStatus(winrt::hstring{ L"Starting..." });
+                        self->SetStatus(winrt::hstring{ TR(L"Starting...") });
                         self->ScheduleReconnect(std::chrono::milliseconds(700));
                     }
                     else
@@ -1335,20 +1337,20 @@ namespace winrt::hyprv_app::implementation
                 switch (static_cast<hyprv::ipc::RdpErrorCode>(code))
                 {
                 case hyprv::ipc::RdpErrorCode::BasicSessionWithShieldedVm:
-                    msg = L"This shielded VM requires an enhanced session, but "
-                          L"enhanced mode isn't available right now.";
+                    msg = TR(L"This shielded VM requires an enhanced session, but "
+                          L"enhanced mode isn't available right now.");
                     break;
                 case hyprv::ipc::RdpErrorCode::HostStartupFailed:
-                    msg = L"The session host couldn't start the remote connection "
-                          L"to this VM. Make sure the VM is running and try again.";
+                    msg = TR(L"The session host couldn't start the remote connection "
+                          L"to this VM. Make sure the VM is running and try again.");
                     break;
                 case hyprv::ipc::RdpErrorCode::ProtocolError:
-                    msg = L"An internal protocol error occurred between HyprV Hardnd and "
-                          L"its session host.";
+                    msg = TR(L"An internal protocol error occurred between HyprV Hardnd and "
+                          L"its session host.");
                     break;
                 default:
-                    msg = std::format(L"The remote session reported an error "
-                                      L"(code {}).", code);
+                    msg = std::wstring{ TR(L"The remote session reported an error") } +
+                          L" (code " + std::to_wstring(code) + L").";
                     break;
                 }
                 self->ShowConnectError(msg);
@@ -1523,16 +1525,16 @@ namespace winrt::hyprv_app::implementation
             sx, sy, w, h, wantEnhanced ? 1 : 0,
             static_cast<unsigned>(opts.dpiScalePercent));
 
-        SetStatus(L"Spawning rdphost...");
+        SetStatus(TR(L"Spawning rdphost..."));
         Log(L"[main] calling ConnectLocalVm rect=(%d,%d,%d,%d)", sx, sy, w, h);
         if (!m_client->ConnectLocalVm(m_windowHwnd, sx, sy, w, h, vm, opts))
         {
             Log(L"[main] ConnectLocalVm setup failed");
-            SetStatus(L"ConnectLocalVm setup failed");
+            SetStatus(TR(L"ConnectLocalVm setup failed"));
             return;
         }
         Log(L"[main] ConnectLocalVm succeeded; child=%p", static_cast<void*>(m_client->childHwnd()));
-        SetStatus(L"Waiting for VM connect...");
+        SetStatus(TR(L"Waiting for VM connect..."));
     }
 
     void VmTabPage::SetStatus(hstring const& text)
@@ -1562,15 +1564,15 @@ namespace winrt::hyprv_app::implementation
         if (vmOpt)
         {
             header = winrt::hstring{
-                vmOpt->elementName.empty() ? L"(no name)" : vmOpt->elementName };
+                vmOpt->elementName.empty() ? TR(L"(no name)") : vmOpt->elementName };
         }
         else if (!vmm.HasFirstSnapshot())
         {
-            header = winrt::hstring{ L"Loading..." };
+            header = winrt::hstring{ TR(L"Loading...") };
         }
         else
         {
-            header = winrt::hstring{ L"(missing VM)" };
+            header = winrt::hstring{ TR(L"(missing VM)") };
         }
         // Keep the always-present info-surface name in sync with the live name
         // (it's the single VM-name element now; drawn behind the rdpHost popup

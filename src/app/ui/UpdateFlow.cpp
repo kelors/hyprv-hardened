@@ -19,6 +19,7 @@
 #include <optional>
 #include <string>
 #include <thread>
+#include "../i18n/I18n.h"
 
 extern void HyprvAppLog(const wchar_t* fmt, ...);
 
@@ -50,7 +51,7 @@ namespace
     {
         auto queue = winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread();
         auto& vmm = hyprv::app::vm::VMManager::Instance();
-        const std::wstring caption = L"Downloading HyprV Hardnd " + upd::VersionString(rel.version);
+        const std::wstring caption = TR(L"Downloading HyprV Hardnd ") + upd::VersionString(rel.version);
         vmm.UpdateBackgroundJob(kJobKey, caption, 0);
         std::thread([weakWin, rel, queue, caption]
         {
@@ -72,17 +73,17 @@ namespace
                 if (!path)
                 {
                     HyprvAppLog(L"[update] download failed: %s", error.c_str());
-                    Info(weakWin, L"Update failed",
-                         error + L"\n\nYou can still download it from the release page:\n" + rel.pageUrl);
+                    Info(weakWin, TR(L"Update failed"),
+                         error + TR(L"\n\nYou can still download it from the release page:\n") + rel.pageUrl);
                     return;
                 }
                 if (!upd::LaunchInstaller(*path))
                 {
                     // Typically: the user said No to the installer's UAC prompt.
                     HyprvAppLog(L"[update] installer not started (err %lu)", GetLastError());
-                    Info(weakWin, L"Update not installed",
-                         L"The installer didn't start (administrator permission refused?). "
-                         L"Nothing was changed.");
+                    Info(weakWin, TR(L"Update not installed"),
+                         TR(L"The installer didn't start (administrator permission refused?). "
+                         L"Nothing was changed."));
                     return;
                 }
                 HyprvAppLog(L"[update] installer started, exiting");
@@ -118,34 +119,34 @@ namespace
         panel.Spacing(8);
         TextBlock msg;
         msg.TextWrapping(TextWrapping::Wrap);
-        std::wstring text = L"Version " + upd::VersionString(rel.version) +
-            L" is available (you have " + upd::VersionString(current) + L").";
+        std::wstring text = TR(L"Version ") + upd::VersionString(rel.version) +
+            TR(L" is available (you have ") + upd::VersionString(current) + L").";
         if (canInstall)
-            text += L"\n\nHyprV Hardnd will download the update, check its SHA-256 checksum, "
+            text += TR(L"\n\nHyprV Hardnd will download the update, check its SHA-256 checksum, "
                     L"then close and update itself: the previous version's files are removed and "
                     L"replaced (only a progress bar is shown; Windows asks for administrator "
                     L"permission), and the app starts again. Your settings are kept. "
-                    L"Open VM windows are closed (the VMs themselves keep running).";
+                    L"Open VM windows are closed (the VMs themselves keep running).");
         else if (!installed)
-            text += L"\n\nThis copy isn't installed in Program Files (portable copy), "
-                    L"so it can't update itself: download the new version from the release page.";
+            text += TR(L"\n\nThis copy isn't installed in Program Files (portable copy), "
+                    L"so it can't update itself: download the new version from the release page.");
         else
-            text += L"\n\nThe installer isn't attached to this release yet; try again in a few minutes "
-                    L"or use the release page.";
+            text += TR(L"\n\nThe installer isn't attached to this release yet; try again in a few minutes "
+                    L"or use the release page.");
         msg.Text(winrt::hstring{ text });
         panel.Children().Append(msg);
         HyperlinkButton link;
-        link.Content(winrt::box_value(L"See what's new (release page)"));
+        link.Content(winrt::box_value(TR(L"See what's new (release page)")));
         link.Padding({ 0, 0, 0, 0 });
         link.Click([url = rel.pageUrl](winrt::Windows::Foundation::IInspectable const&, RoutedEventArgs const&) { upd::OpenUrl(url); });
         panel.Children().Append(link);
 
         ContentDialog dlg;
-        dlg.Title(winrt::box_value(L"Update available"));
+        dlg.Title(winrt::box_value(TR(L"Update available")));
         dlg.Content(panel);
-        dlg.PrimaryButtonText(canInstall ? L"Download and install" : L"Open release page");
-        if (!manual) dlg.SecondaryButtonText(L"Skip this version");
-        dlg.CloseButtonText(L"Later");
+        dlg.PrimaryButtonText(canInstall ? TR(L"Download and install") : TR(L"Open release page"));
+        if (!manual) dlg.SecondaryButtonText(TR(L"Skip this version"));
+        dlg.CloseButtonText(TR(L"Later"));
         dlg.DefaultButton(ContentDialogButton::Close);
         dlg.XamlRoot(win->Content() ? win->Content().XamlRoot() : nullptr);
         if (auto fe = win->Content().try_as<FrameworkElement>())
@@ -168,8 +169,8 @@ namespace
             if (canInstall)
             {
                 Report(status, UpdateCheckState::Finished,
-                       L"Downloading version " + upd::VersionString(rel.version) +
-                       L"\u2026 (progress in the title bar)");
+                       TR(L"Downloading version ") + upd::VersionString(rel.version) +
+                       TR(L"\u2026 (progress in the title bar)"));
                 StartDownload(weakWin, rel);   // keeps g_busy
                 co_return;
             }
@@ -192,17 +193,17 @@ namespace hyprv::app::ui
         if (!weakWindow.get())
         {
             // Never leave the caller's spinner running without an answer.
-            Report(status, UpdateCheckState::Failed, L"Internal error: no main window.");
+            Report(status, UpdateCheckState::Failed, TR(L"Internal error: no main window."));
             HyprvAppLog(L"[update] StartUpdateCheck without a window");
             return;
         }
         if (g_busy.exchange(true))
         {
             Report(status, UpdateCheckState::Failed,
-                   L"An update check or download is already running.");
+                   TR(L"An update check or download is already running."));
             return;
         }
-        Report(status, UpdateCheckState::Checking, L"Checking GitHub\u2026");
+        Report(status, UpdateCheckState::Checking, TR(L"Checking GitHub\u2026"));
         auto queue = winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread();
         std::thread([weakWindow, manual, queue, status]
         {
@@ -216,15 +217,15 @@ namespace hyprv::app::ui
                 if (!win)
                 {
                     g_busy = false;
-                    Report(status, UpdateCheckState::Failed, L"The window was closed.");
+                    Report(status, UpdateCheckState::Failed, TR(L"The window was closed."));
                     return;
                 }
                 if (!rel)
                 {
                     g_busy = false;
                     HyprvAppLog(L"[update] check failed: %s", error.c_str());
-                    Report(status, UpdateCheckState::Failed, L"Couldn't check: " + error);
-                    if (manual && !status) Info(weakWindow, L"Couldn't check for updates", error);
+                    Report(status, UpdateCheckState::Failed, TR(L"Couldn't check: ") + error);
+                    if (manual && !status) Info(weakWindow, TR(L"Couldn't check for updates"), error);
                     return;
                 }
                 const bool newer = hyprv::pure::CompareVersions(rel->version, current) > 0;
@@ -233,10 +234,10 @@ namespace hyprv::app::ui
                 if (!newer)
                 {
                     g_busy = false;
-                    const std::wstring msg = L"You're up to date (HyprV Hardnd " +
-                        upd::VersionString(current) + L", latest release " + rel->tag + L").";
+                    const std::wstring msg = TR(L"You're up to date (HyprV Hardnd ") +
+                        upd::VersionString(current) + TR(L", latest release ") + rel->tag + L").";
                     Report(status, UpdateCheckState::UpToDate, msg);
-                    if (manual && !status) Info(weakWindow, L"No update", msg);
+                    if (manual && !status) Info(weakWindow, TR(L"No update"), msg);
                     return;
                 }
                 if (!manual &&
@@ -247,7 +248,7 @@ namespace hyprv::app::ui
                     return;
                 }
                 Report(status, UpdateCheckState::Available,
-                       L"Version " + upd::VersionString(rel->version) + L" is available.");
+                       TR(L"Version ") + upd::VersionString(rel->version) + TR(L" is available."));
                 ShowUpdateCoro(win, weakWindow, *rel, current, manual, status);
             });
         }).detach();

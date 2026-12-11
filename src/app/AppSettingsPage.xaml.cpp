@@ -20,6 +20,7 @@
 #include <cmath>
 #include <cwctype>
 #include <functional>
+#include "i18n/I18n.h"
 
 extern void HyprvAppLog(const wchar_t* fmt, ...);
 
@@ -82,6 +83,7 @@ namespace winrt::hyprv_app::implementation
         // resolved, which happens in InitializeComponent.
         InitializeComponent();
         BuildSections();
+        hyprv::i18n::TranslateTree(*this);   // HyprV Hardnd: static XAML text (banner, empty-search text)
     }
 
     void AppSettingsPage::SetMainWindow(winrt::weak_ref<MainWindow> const& weakWindow)
@@ -221,7 +223,7 @@ namespace winrt::hyprv_app::implementation
         std::function<void(bool)> onChanged)
     {
         CheckBox box;
-        box.Content(box_value(winrt::hstring{ label }));
+        box.Content(box_value(winrt::hstring{ TR(label.c_str()) }));
         box.IsChecked(initial);
         box.FontSize(12);
         box.MinHeight(24);
@@ -247,8 +249,8 @@ namespace winrt::hyprv_app::implementation
 
         ToggleSwitch toggle;
         toggle.Header(box_value(winrt::hstring{ label }));
-        toggle.OnContent(box_value(winrt::hstring{ L"On" }));
-        toggle.OffContent(box_value(winrt::hstring{ L"Off" }));
+        toggle.OnContent(box_value(winrt::hstring{ TR(L"On") }));
+        toggle.OffContent(box_value(winrt::hstring{ TR(L"Off") }));
         toggle.IsOn(initial);
         toggle.FontSize(12);
         toggle.MinHeight(28);
@@ -359,6 +361,12 @@ namespace winrt::hyprv_app::implementation
             // a space gets its initial letter capitalized too.
             std::wstring navText;
             navText.reserve(title.size());
+            // HyprV Hardnd: CharUpper/LowerW handle accented letters (É, À)
+            // that towupper/towlower leave alone in the "C" locale. French
+            // capitalises only the first word ("Bureau à distance").
+            const bool everyWord = !hyprv::i18n::IsFrench();
+            auto upper = [](wchar_t c) { return static_cast<wchar_t>(reinterpret_cast<uintptr_t>(CharUpperW(reinterpret_cast<LPWSTR>(static_cast<uintptr_t>(c))))); };
+            auto lower = [](wchar_t c) { return static_cast<wchar_t>(reinterpret_cast<uintptr_t>(CharLowerW(reinterpret_cast<LPWSTR>(static_cast<uintptr_t>(c))))); };
             bool capNext = true;
             for (size_t i = 0; i < title.size(); ++i)
             {
@@ -366,16 +374,16 @@ namespace winrt::hyprv_app::implementation
                 if (c == L' ')
                 {
                     navText.push_back(c);
-                    capNext = true;
+                    capNext = everyWord;
                 }
                 else if (capNext)
                 {
-                    navText.push_back(static_cast<wchar_t>(std::towupper(c)));
+                    navText.push_back(upper(c));
                     capNext = false;
                 }
                 else
                 {
-                    navText.push_back(static_cast<wchar_t>(std::towlower(c)));
+                    navText.push_back(lower(c));
                 }
             }
             ListViewItem navItem;
@@ -410,11 +418,11 @@ namespace winrt::hyprv_app::implementation
         // PersistGeometry), so explicit toggles here would be redundant.
         // Only settings that aren't a direct mirror of an existing UI
         // state belong in this section.
-        size_t generalIdx = addSection(L"GENERAL");
+        size_t generalIdx = addSection(TR(L"GENERAL"));
         {
             auto restoreRow = MakeToggleRow(
-                L"Restore open tabs on launch",
-                L"Reopen the tabs that were active when HyprV Hardnd was last closed.",
+                TR(L"Restore open tabs on launch"),
+                TR(L"Reopen the tabs that were active when HyprV Hardnd was last closed."),
                 !s.OpenTabs().empty(),
                 [](bool on) {
                     // OFF -> clear the persisted snapshot so next launch is
@@ -423,51 +431,68 @@ namespace winrt::hyprv_app::implementation
                     if (!on) hyprv::app::settings::Settings::Instance().SetOpenTabs({}, -1);
                 });
             addRow(generalIdx, restoreRow,
-                L"restore open tabs launch reopen session resume");
+                TR(L"restore open tabs launch reopen session resume"));
 
             auto keepHomeRow = MakeToggleRow(
-                L"Keep the home tab open when opening a session",
-                L"Opening a VM or remote host from the home screen opens it in a "
-                L"new tab and leaves the home tab open, instead of replacing it.",
+                TR(L"Keep the home tab open when opening a session"),
+                TR(L"Opening a VM or remote host from the home screen opens it in a "
+                L"new tab and leaves the home tab open, instead of replacing it."),
                 s.KeepHomeTabOpen(),
                 [](bool on) {
                     hyprv::app::settings::Settings::Instance().SetKeepHomeTabOpen(on);
                 });
             addRow(generalIdx, keepHomeRow,
-                L"home tab open vm remote host session replace welcome keep new tab");
+                TR(L"home tab open vm remote host session replace welcome keep new tab"));
 
             // HyprV Hardnd: what the window's close button does.
             auto closeRow = MakeComboRow(
-                L"When I close the window",
-                L"\"Keep running\" hides HyprV Hardnd in the notification area (hidden icons of the "
+                TR(L"When I close the window"),
+                TR(L"\"Keep running\" hides HyprV Hardnd in the notification area (hidden icons of the "
                 L"taskbar): click its icon to reopen it, right-click it \u2192 Quit to really close it. "
-                L"Running VMs are not affected either way.",
-                { L"Ask me", L"Quit HyprV Hardnd", L"Keep running in the notification area" },
+                L"Running VMs are not affected either way."),
+                { TR(L"Ask me"), TR(L"Quit HyprV Hardnd"), TR(L"Keep running in the notification area") },
                 s.CloseAction(),
                 [](int idx) {
                     hyprv::app::settings::Settings::Instance().SetCloseAction(idx);
                 });
+            // HyprV Hardnd: interface language (applied after a restart).
+            {
+                auto weakLang = winrt::make_weak<winrt::hyprv_app::AppSettingsPage>(*this);
+                auto langRow = MakeComboRow(
+                    TR(L"Language"),
+                    TR(L"Language of HyprV Hardnd. Takes effect after a restart."),
+                    { TR(L"Automatic (Windows language)"), L"English", L"Fran\u00e7ais" },
+                    s.Language(),
+                    [weakLang](int idx) {
+                        hyprv::app::settings::Settings::Instance().SetLanguage(idx);
+                        if (auto self = weakLang.get())
+                            winrt::get_self<AppSettingsPage>(self)->SetRestartRequired(true);
+                    });
+                addRow(generalIdx, langRow,
+                    std::wstring{ L"language langue english french fran\u00e7ais translation" } + L" " +
+                    TR(L"language langue english french fran\u00e7ais translation"));
+            }
             addRow(generalIdx, closeRow,
-                L"close quit exit tray notification area background minimize system tray hide");
+                TR(L"close quit exit tray notification area background minimize system tray hide"));
 
             // HyprV Hardnd: updates.
             auto updRow = MakeToggleRow(
-                L"Check for updates at startup",
-                L"Asks GitHub (api.github.com) whether a newer HyprV Hardnd release exists. "
-                L"Nothing is downloaded or installed unless you click to confirm.",
+                TR(L"Check for updates at startup"),
+                TR(L"Asks GitHub (api.github.com) whether a newer HyprV Hardnd release exists. "
+                L"Nothing is downloaded or installed unless you click to confirm."),
                 s.CheckForUpdates(),
                 [](bool on) {
                     hyprv::app::settings::Settings::Instance().SetCheckForUpdates(on);
                 });
             {
                 TextBlock ver;
-                ver.Text(winrt::hstring{ L"Current version: " +
+                ver.Text(winrt::hstring{ TR(L"Current version: ") +
                     hyprv::app::update::VersionString(hyprv::app::update::CurrentVersion()) });
                 ver.FontSize(12);
                 ver.Margin({ 0, 8, 0, 0 });
                 updRow.Children().Append(ver);
                 Button checkNow;
-                checkNow.Content(box_value(winrt::hstring{ L"Check for updates now" }));
+                checkNow.Content(box_value(winrt::hstring{ TR(L"Check for updates now") }));
                 checkNow.FontSize(12);
                 checkNow.MinHeight(28);
                 checkNow.Margin({ 0, 6, 0, 0 });
@@ -507,11 +532,11 @@ namespace winrt::hyprv_app::implementation
                 updRow.Children().Append(line);
             }
             addRow(generalIdx, updRow,
-                L"update updates upgrade version new release download install github check");
+                TR(L"update updates upgrade version new release download install github check"));
         }
 
         // ---- APPEARANCE ----
-        size_t appearanceIdx = addSection(L"APPEARANCE");
+        size_t appearanceIdx = addSection(TR(L"APPEARANCE"));
         {
             using App = hyprv::app::settings::Appearance;
             auto curr = s.AppearancePref();
@@ -541,10 +566,10 @@ namespace winrt::hyprv_app::implementation
                 }
             };
             auto backdropRow = MakeComboRow(
-                L"Window backdrop",
-                L"Mica surfaces are subtly tinted with the user's desktop background "
+                TR(L"Window backdrop"),
+                TR(L"Mica surfaces are subtly tinted with the user's desktop background "
                 L"color. Acrylic is a semi-transparent material that replicates the "
-                L"effect of frosted glass.",
+                L"effect of frosted glass."),
                 { L"Mica", L"Acrylic" },
                 static_cast<int>(curr.backdrop),
                 [applyNow, weakSelf, armRestart](int idx) {
@@ -565,7 +590,7 @@ namespace winrt::hyprv_app::implementation
                     }
                 });
             addRow(appearanceIdx, backdropRow,
-                L"backdrop mica acrylic blur background window chrome");
+                TR(L"backdrop mica acrylic blur background window chrome"));
 
             // Intensity sliders — exactly one is visible at a time,
             // chosen by ApplyFilter's slider gate based on the current
@@ -579,9 +604,9 @@ namespace winrt::hyprv_app::implementation
                     win->UpdateBackdropTintOpacity(opacity);
             };
             auto acrylicSlider = MakeSliderRow(
-                L"Acrylic intensity",
-                L"How opaque the acrylic tint is. Lower = more wallpaper visible, "
-                L"higher = more solid tint color.",
+                TR(L"Acrylic intensity"),
+                TR(L"How opaque the acrylic tint is. Lower = more wallpaper visible, "
+                L"higher = more solid tint color."),
                 0, 100,
                 static_cast<int>(curr.acrylicTintOpacity * 100.0),
                 [applyTintOnly, armRestart](int value) {
@@ -596,12 +621,12 @@ namespace winrt::hyprv_app::implementation
                 acrylicSlider.Visibility(Visibility::Collapsed);
             m_acrylicSliderRow = acrylicSlider;
             addRow(appearanceIdx, acrylicSlider,
-                L"acrylic intensity tint opacity transparency strength");
+                TR(L"acrylic intensity tint opacity transparency strength"));
 
             auto micaSlider = MakeSliderRow(
-                L"Mica intensity",
-                L"How strongly the Mica tint is applied. Lower = more wallpaper "
-                L"color visible, higher = more theme-tinted.",
+                TR(L"Mica intensity"),
+                TR(L"How strongly the Mica tint is applied. Lower = more wallpaper "
+                L"color visible, higher = more theme-tinted."),
                 0, 100,
                 static_cast<int>(curr.micaTintOpacity * 100.0),
                 [applyTintOnly, armRestart](int value) {
@@ -616,13 +641,13 @@ namespace winrt::hyprv_app::implementation
                 micaSlider.Visibility(Visibility::Collapsed);
             m_micaSliderRow = micaSlider;
             addRow(appearanceIdx, micaSlider,
-                L"mica intensity tint opacity wallpaper strength");
+                TR(L"mica intensity tint opacity wallpaper strength"));
 
             auto themeRow = MakeComboRow(
-                L"Theme",
-                L"System follows the Windows app-mode setting. Black is a "
-                L"true-dark variant.",
-                { L"System", L"Light", L"Dark", L"Black" },
+                TR(L"Theme"),
+                TR(L"System follows the Windows app-mode setting. Black is a "
+                L"true-dark variant."),
+                { TR(L"System"), TR(L"Light"), TR(L"Dark"), TR(L"Black") },
                 static_cast<int>(curr.theme),
                 [applyNow, armRestart](int idx) {
                     auto& ss = hyprv::app::settings::Settings::Instance();
@@ -633,7 +658,7 @@ namespace winrt::hyprv_app::implementation
                     armRestart();
                 });
             addRow(appearanceIdx, themeRow,
-                L"theme light dark black system color mode brightness oled");
+                TR(L"theme light dark black system color mode brightness oled"));
         }
 
         // ---- CONFIRMATIONS ----
@@ -642,8 +667,8 @@ namespace winrt::hyprv_app::implementation
             // Intro paragraph as its own row — also filterable so a search
             // for "confirm" still surfaces the section context.
             TextBlock intro;
-            intro.Text(L"Show a confirmation dialog before each of these "
-                       L"actions.");
+            intro.Text(TR(L"Show a confirmation dialog before each of these "
+                       L"actions."));
             if (auto style = Application::Current().Resources().TryLookup(
                     box_value(winrt::hstring{ L"AppSettingsHint" })))
                 intro.Style(style.try_as<Microsoft::UI::Xaml::Style>());
@@ -651,7 +676,7 @@ namespace winrt::hyprv_app::implementation
             // intro paragraph (slightly larger reads as a section lead-in).
             intro.FontSize(12);
             intro.Margin({ 0, 0, 0, 8 });
-            addRow(confirmIdx, intro, L"confirmations dialogs prompts default");
+            addRow(confirmIdx, intro, TR(L"confirmations dialogs prompts default"));
 
             for (auto const& e : kConfirmEntries)
             {
@@ -664,8 +689,8 @@ namespace winrt::hyprv_app::implementation
                         hyprv::app::settings::Settings::Instance()
                             .SetConfirmationEnabled(keyStr, on);
                     });
-                std::wstring kw = std::wstring{ e.label } + L" " +
-                                  std::wstring{ e.key }   + L" confirm dialog prompt";
+                std::wstring kw = std::wstring{ e.label } + L" " + TR(e.label) + L" " +
+                                  std::wstring{ e.key }   + TR(L" confirm dialog prompt");
                 addRow(confirmIdx, row, kw);
             }
         }
@@ -678,7 +703,7 @@ namespace winrt::hyprv_app::implementation
         // are NOT reconnected automatically — the user would see the change
         // after restarting the session via the context menu's enhanced
         // toggle or by close + reopen.
-        size_t rdpIdx = addSection(L"REMOTE DESKTOP");
+        size_t rdpIdx = addSection(TR(L"REMOTE DESKTOP"));
         {
             using RdpOpts = hyprv::app::settings::RdpOptions;
             auto rdp = s.RdpDefaults();
@@ -691,10 +716,10 @@ namespace winrt::hyprv_app::implementation
             // a wide window; HorizontalAlignment=Left anchors it to the
             // form's left edge instead of centering inside the cap.
             TextBlock intro;
-            intro.Text(L"Defaults for new Remote Desktop sessions. "
+            intro.Text(TR(L"Defaults for new Remote Desktop sessions. "
                        L"Per-session overrides live in each session's "
                        L"own settings. Changes here apply the next time "
-                       L"you connect.");
+                       L"you connect."));
             if (auto style = Application::Current().Resources().TryLookup(
                     box_value(winrt::hstring{ L"AppSettingsHint" })))
                 intro.Style(style.try_as<Microsoft::UI::Xaml::Style>());
@@ -704,17 +729,17 @@ namespace winrt::hyprv_app::implementation
                 Microsoft::UI::Xaml::HorizontalAlignment::Left);
             intro.Margin({ 0, 0, 0, 8 });
             addRow(rdpIdx, intro,
-                L"remote desktop rdp defaults per session");
+                TR(L"remote desktop rdp defaults per session"));
 
             // Audio mode — Settings::RdpOptions::AudioMode values are
             // 0/1/2 in the same order as the dropdown items, so SelectedIndex
             // maps directly via static_cast. Keep the order in lock-step.
             auto audioRow = MakeComboRow(
-                L"Audio playback",
-                L"Where the VM's audio plays.",
-                { L"Play on this computer",
-                  L"Play on the VM",
-                  L"Mute (no audio)" },
+                TR(L"Audio playback"),
+                TR(L"Where the VM's audio plays."),
+                { TR(L"Play on this computer"),
+                  TR(L"Play on the VM"),
+                  TR(L"Mute (no audio)") },
                 static_cast<int>(rdp.audioMode),
                 [](int idx) {
                     auto& ss = hyprv::app::settings::Settings::Instance();
@@ -723,13 +748,13 @@ namespace winrt::hyprv_app::implementation
                     ss.SetRdpDefaults(r);
                 });
             addRow(rdpIdx, audioRow,
-                L"audio sound speaker rdp playback redirect mute default");
+                TR(L"audio sound speaker rdp playback redirect mute default"));
 
             // Audio capture (microphone). Separate from playback mode —
             // even when audio is "play on the VM", the user may want to
             // send their mic into the guest.
             auto audioCapRow = MakeCheckRow(
-                L"Send microphone audio to the VM",
+                TR(L"Send microphone audio to the VM"),
                 rdp.audioCaptureRedirect,
                 [](bool on) {
                     auto& ss = hyprv::app::settings::Settings::Instance();
@@ -738,7 +763,7 @@ namespace winrt::hyprv_app::implementation
                     ss.SetRdpDefaults(r);
                 });
             addRow(rdpIdx, audioCapRow,
-                L"audio microphone mic capture record voice rdp default");
+                TR(L"audio microphone mic capture record voice rdp default"));
 
             // Redirection checkboxes — each maps to one hyprv::ipc::Flag_*
             // bit at StartConnection time. Per-item helper to keep the
@@ -757,24 +782,24 @@ namespace winrt::hyprv_app::implementation
                     });
                 addRow(rdpIdx, row, keywords);
             };
-            addFlag(L"Share clipboard with the VM",
-                L"clipboard copy paste share rdp default",
+            addFlag(TR(L"Share clipboard with the VM"),
+                TR(L"clipboard copy paste share rdp default"),
                 rdp.redirectClipboard,
                 [](RdpOpts& r, bool on) { r.redirectClipboard = on; });
-            addFlag(L"Share local drives with the VM",
-                L"drives storage disks share files redirect rdp default",
+            addFlag(TR(L"Share local drives with the VM"),
+                TR(L"drives storage disks share files redirect rdp default"),
                 rdp.redirectDrives,
                 [](RdpOpts& r, bool on) { r.redirectDrives = on; });
-            addFlag(L"Share USB and other Plug-and-Play devices",
-                L"devices usb plug play pnp share redirect rdp default",
+            addFlag(TR(L"Share USB and other Plug-and-Play devices"),
+                TR(L"devices usb plug play pnp share redirect rdp default"),
                 rdp.redirectDevices,
                 [](RdpOpts& r, bool on) { r.redirectDevices = on; });
-            addFlag(L"Share smart cards",
-                L"smart card smartcard credential auth share rdp default",
+            addFlag(TR(L"Share smart cards"),
+                TR(L"smart card smartcard credential auth share rdp default"),
                 rdp.redirectSmartCards,
                 [](RdpOpts& r, bool on) { r.redirectSmartCards = on; });
-            addFlag(L"Share serial / parallel ports",
-                L"ports serial parallel com lpt share redirect rdp default",
+            addFlag(TR(L"Share serial / parallel ports"),
+                TR(L"ports serial parallel com lpt share redirect rdp default"),
                 rdp.redirectPorts,
                 [](RdpOpts& r, bool on) { r.redirectPorts = on; });
 
@@ -785,8 +810,8 @@ namespace winrt::hyprv_app::implementation
             for (int i = 0; i < 3; ++i)
                 if (kDepths[i] == rdp.colorDepth) depthIdx = i;
             auto depthRow = MakeComboRow(
-                L"Color depth",
-                L"Higher uses more bandwidth; modern Windows guests handle 32 bpp fine.",
+                TR(L"Color depth"),
+                TR(L"Higher uses more bandwidth; modern Windows guests handle 32 bpp fine."),
                 { L"16 bpp", L"24 bpp", L"32 bpp" },
                 depthIdx,
                 [](int idx) {
@@ -798,7 +823,7 @@ namespace winrt::hyprv_app::implementation
                     ss.SetRdpDefaults(r);
                 });
             addRow(rdpIdx, depthRow,
-                L"color depth bpp 16 24 32 quality rdp default");
+                TR(L"color depth bpp 16 24 32 quality rdp default"));
 
             // Display scale override — pins the guest's render scale
             // independent of the host monitor. Index 0 = Auto (follow host
@@ -808,8 +833,8 @@ namespace winrt::hyprv_app::implementation
             for (int i = 0; i < 6; ++i)
                 if (kScales[i] == rdp.dpiScaleOverridePercent) scaleIdx = i;
             auto scaleRow = MakeComboRow(
-                L"Display scale",
-                L"Text and UI scale inside the guest. Auto matches this PC's display.",
+                TR(L"Display scale"),
+                TR(L"Text and UI scale inside the guest. Auto matches this PC's display."),
                 { L"Auto", L"100%", L"125%", L"150%", L"175%", L"200%" },
                 scaleIdx,
                 [](int idx) {
@@ -821,7 +846,7 @@ namespace winrt::hyprv_app::implementation
                     ss.SetRdpDefaults(r);
                 });
             addRow(rdpIdx, scaleRow,
-                L"dpi display scale zoom text size scaling resolution rdp default");
+                TR(L"dpi display scale zoom text size scaling resolution rdp default"));
 
             // Initial size — starting resolution for BASIC sessions only
             // (enhanced sessions resize to fit the tab window). Preset list;
@@ -833,8 +858,8 @@ namespace winrt::hyprv_app::implementation
                 if (kResW[i] == rdp.initialDesktopWidth &&
                     kResH[i] == rdp.initialDesktopHeight) resIdx = i;
             auto resRow = MakeComboRow(
-                L"Initial size (basic sessions)",
-                L"Starting resolution for basic-session guests. Enhanced sessions fit the window.",
+                TR(L"Initial size (basic sessions)"),
+                TR(L"Starting resolution for basic-session guests. Enhanced sessions fit the window."),
                 { L"800 x 600", L"1024 x 768", L"1280 x 720",
                   L"1280 x 1024", L"1366 x 768", L"1600 x 900",
                   L"1920 x 1080", L"2560 x 1440" },
@@ -850,21 +875,21 @@ namespace winrt::hyprv_app::implementation
                     ss.SetRdpDefaults(r);
                 });
             addRow(rdpIdx, resRow,
-                L"resolution initial size width height basic session rdp default");
+                TR(L"resolution initial size width height basic session rdp default"));
         }
 
         // ---- LOGGING ----
-        size_t loggingIdx = addSection(L"LOGGING");
+        size_t loggingIdx = addSection(TR(L"LOGGING"));
         {
             auto logEnabledRow = MakeToggleRow(
-                L"Write log files",
-                L"Captures app activity and rdphost output. Useful when reporting bugs.",
+                TR(L"Write log files"),
+                TR(L"Captures app activity and rdphost output. Useful when reporting bugs."),
                 s.LoggingEnabled(),
                 [](bool on) {
                     hyprv::app::settings::Settings::Instance().SetLoggingEnabled(on);
                 });
             addRow(loggingIdx, logEnabledRow,
-                L"log logging diagnostics hyprv.log file output debug");
+                TR(L"log logging diagnostics hyprv.log file output debug"));
 
             // Log path display + two action buttons. Built inline (not as
             // a MakeToggleRow) because the row shape differs.
@@ -873,7 +898,7 @@ namespace winrt::hyprv_app::implementation
             pathRow.Padding({ 0, 6, 0, 6 });
 
             TextBlock pathLabel;
-            pathLabel.Text(L"Log file");
+            pathLabel.Text(TR(L"Log file"));
             pathLabel.FontSize(12);
             pathLabel.FontWeight(Windows::UI::Text::FontWeights::SemiBold());
             pathRow.Children().Append(pathLabel);
@@ -892,7 +917,7 @@ namespace winrt::hyprv_app::implementation
             buttonRow.Margin({ 0, 6, 0, 0 });
 
             Button openLog;
-            openLog.Content(box_value(winrt::hstring{ L"Open log file" }));
+            openLog.Content(box_value(winrt::hstring{ TR(L"Open log file") }));
             openLog.FontSize(12);
             openLog.MinHeight(28);
             openLog.Click([](Windows::Foundation::IInspectable const&,
@@ -905,7 +930,7 @@ namespace winrt::hyprv_app::implementation
             buttonRow.Children().Append(openLog);
 
             Button openFolder;
-            openFolder.Content(box_value(winrt::hstring{ L"Open settings folder" }));
+            openFolder.Content(box_value(winrt::hstring{ TR(L"Open settings folder") }));
             openFolder.FontSize(12);
             openFolder.MinHeight(28);
             openFolder.Click([](Windows::Foundation::IInspectable const&,
@@ -920,18 +945,18 @@ namespace winrt::hyprv_app::implementation
             pathRow.Children().Append(buttonRow);
 
             addRow(loggingIdx, pathRow,
-                L"log path open folder explorer file location appdata");
+                TR(L"log path open folder explorer file location appdata"));
         }
 
         // ---- DEBUGGER ----
-        size_t debuggerIdx = addSection(L"DEBUGGER");
+        size_t debuggerIdx = addSection(TR(L"DEBUGGER"));
         {
             TextBlock intro;
-            intro.Text(L"Launch an external debugger for a VM. When enabled, a "
+            intro.Text(TR(L"Launch an external debugger for a VM. When enabled, a "
                 "debugger button appears in the title bar; it's active for any "
                 "VM whose debugger arguments are set in that VM's settings. "
                 "hyprv just runs the configured command — you supply the "
-                "transport (e.g. -k net:port=...,key=... or -k com:pipe,...).");
+                "transport (e.g. -k net:port=...,key=... or -k com:pipe,...)."));
             intro.TextWrapping(Microsoft::UI::Xaml::TextWrapping::Wrap);
             intro.MaxWidth(560);
             intro.HorizontalAlignment(Microsoft::UI::Xaml::HorizontalAlignment::Left);
@@ -940,29 +965,29 @@ namespace winrt::hyprv_app::implementation
                 intro.Style(style.try_as<Microsoft::UI::Xaml::Style>());
             intro.Margin({ 0, 2, 0, 4 });
             addRow(debuggerIdx, intro,
-                L"debugger windbg kernel bug launch attach");
+                TR(L"debugger windbg kernel bug launch attach"));
 
             auto enableRow = MakeToggleRow(
-                L"Enable VM debugger",
-                L"Shows the title-bar debugger button for VMs with debugger "
-                "arguments configured.",
+                TR(L"Enable VM debugger"),
+                TR(L"Shows the title-bar debugger button for VMs with debugger "
+                "arguments configured."),
                 s.DebuggerEnabled(),
                 [](bool on) {
                     hyprv::app::settings::Settings::Instance().SetDebuggerEnabled(on);
                 });
             addRow(debuggerIdx, enableRow,
-                L"debugger enable windbg launch bug kernel attach toggle");
+                TR(L"debugger enable windbg launch bug kernel attach toggle"));
 
             auto exeRow = MakeTextRow(
-                L"Debugger",
-                L"The debugger executable to launch (default windbgx). A VM can "
-                "override this in its own settings.",
+                TR(L"Debugger"),
+                TR(L"The debugger executable to launch (default windbgx). A VM can "
+                "override this in its own settings."),
                 s.DebuggerExe(),
                 [](std::wstring const& t) {
                     hyprv::app::settings::Settings::Instance().SetDebuggerExe(t);
                 });
             addRow(debuggerIdx, exeRow,
-                L"debugger exe executable windbg windbgx path command");
+                TR(L"debugger exe executable windbg windbgx path command"));
         }
 
         ApplyFilter();

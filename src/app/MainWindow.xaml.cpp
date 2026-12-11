@@ -42,6 +42,7 @@
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
+#include "i18n/I18n.h"
 
 using namespace winrt;
 using namespace Microsoft::UI::Xaml;
@@ -181,10 +182,10 @@ namespace
         {
             case 0:  return L"-";
             case 2:  return L"OK";
-            case 3:  return L"Degraded";
-            case 6:  return L"Error";
-            case 12: return L"No contact";
-            case 13: return L"Lost communication";
+            case 3:  return TR(L"Degraded");
+            case 6:  return TR(L"Error");
+            case 12: return TR(L"No contact");
+            case 13: return TR(L"Lost communication");
             default: return std::to_wstring(state);
         }
     }
@@ -270,20 +271,20 @@ namespace
         using S = hyprv::app::vm::VmState;
         switch (s)
         {
-            case S::Running:    return L"Running";
-            case S::Off:        return L"Off";
-            case S::Stopping:   return L"Stopping";
-            case S::Saved:      return L"Saved";
-            case S::Paused:     return L"Paused";
-            case S::Starting:   return L"Starting";
-            case S::Reset:      return L"Resetting";
-            case S::Saving:     return L"Saving";
-            case S::Pausing:    return L"Pausing";
-            case S::Resuming:   return L"Resuming";
-            case S::FastSaving: return L"Saving (fast)";
-            case S::FastSaved:  return L"Saved (fast)";
-            case S::Hibernated: return L"Hibernated";
-            default:            return L"Unknown";
+            case S::Running:    return TR(L"Running");
+            case S::Off:        return TR(L"Off");
+            case S::Stopping:   return TR(L"Stopping");
+            case S::Saved:      return TR(L"Saved");
+            case S::Paused:     return TR(L"Paused");
+            case S::Starting:   return TR(L"Starting");
+            case S::Reset:      return TR(L"Resetting");
+            case S::Saving:     return TR(L"Saving");
+            case S::Pausing:    return TR(L"Pausing");
+            case S::Resuming:   return TR(L"Resuming");
+            case S::FastSaving: return TR(L"Saving (fast)");
+            case S::FastSaved:  return TR(L"Saved (fast)");
+            case S::Hibernated: return TR(L"Hibernated");
+            default:            return TR(L"Unknown");
         }
     }
 
@@ -322,7 +323,7 @@ namespace
         row.Children().Append(dot);
 
         TextBlock tb;
-        auto displayName = vm.elementName.empty() ? std::wstring{ L"<no name>" }
+        auto displayName = vm.elementName.empty() ? std::wstring{ TR(L"<no name>") }
                                                   : vm.elementName;
         winrt::hstring rowText = vm.statusText.empty()
             ? winrt::hstring{ displayName }
@@ -392,7 +393,7 @@ namespace
         auto grid = lvi.Content().try_as<Grid>();
         if (!grid) return;
 
-        auto displayName = vm.elementName.empty() ? std::wstring{ L"<no name>" }
+        auto displayName = vm.elementName.empty() ? std::wstring{ TR(L"<no name>") }
                                                   : vm.elementName;
         winrt::hstring rowText = vm.statusText.empty()
             ? winrt::hstring{ displayName }
@@ -551,9 +552,9 @@ namespace
         using K = hyprv::app::vm::DiskKind;
         switch (k)
         {
-            case K::Hdd: return L"Hard disk";
-            case K::Dvd: return L"DVD drive";
-            default:     return L"Storage";
+            case K::Hdd: return TR(L"Hard disk");
+            case K::Dvd: return TR(L"DVD drive");
+            default:     return TR(L"Storage");
         }
     }
 
@@ -589,6 +590,8 @@ namespace winrt::hyprv_app::implementation
     {
         if (m_activated) return;
         m_activated = true;
+        // HyprV Hardnd: translate the window's static XAML text (French UI).
+        hyprv::i18n::TranslateTree(Content());
         HyprvAppLog(L"[main] OnActivated");
 
         // Order matters here. Steps below must run in this exact sequence:
@@ -663,8 +666,8 @@ namespace winrt::hyprv_app::implementation
                 queue.TryEnqueue([weakSelf, vmName, message] {
                     if (weakSelf.get())
                         hyprv::app::ui::ShowErrorDialog(weakSelf,
-                            vmName.empty() ? std::wstring{ L"Virtual machine error" }
-                                           : vmName + L" — operation failed",
+                            vmName.empty() ? std::wstring{ TR(L"Virtual machine error") }
+                                           : vmName + TR(L" — operation failed"),
                             message);
                 });
             });
@@ -1361,7 +1364,7 @@ namespace winrt::hyprv_app::implementation
         if (GetComputerNameW(hostBuf, &hostLen) && hostLen > 0)
             header = winrt::hstring{ hostBuf };
         else
-            header = winrt::hstring{ L"Local host" };
+            header = winrt::hstring{ TR(L"Local host") };
 
         Microsoft::UI::Xaml::Controls::TabViewItem item;
         item.Header(winrt::box_value(header));
@@ -1420,7 +1423,7 @@ namespace winrt::hyprv_app::implementation
         pageImpl->SetMainWindow(get_weak());
 
         Microsoft::UI::Xaml::Controls::TabViewItem item;
-        item.Header(winrt::box_value(winrt::hstring{ L"Settings" }));
+        item.Header(winrt::box_value(winrt::hstring{ TR(L"Settings") }));
         item.IsClosable(true);
         item.CornerRadius(Microsoft::UI::Xaml::CornerRadius{ 0, 0, 0, 0 });
         // Gear glyph (Segoe MDL2 E713) — same icon as the title-bar
@@ -1471,11 +1474,11 @@ namespace winrt::hyprv_app::implementation
                 window->OpenVmTab(winrt::hstring{ guid }, winrt::hstring{ name });
             if (impl->TpmWarning())
                 hyprv::app::ui::ShowErrorDialog(window->get_weak(),
-                    std::wstring{ L"Virtual TPM not enabled" },
-                    L"\"" + name + L"\" was created, but its virtual TPM couldn't be enabled. "
+                    std::wstring{ TR(L"Virtual TPM not enabled") },
+                    L"\"" + name + TR(L"\" was created, but its virtual TPM couldn't be enabled. "
                     L"You can enable it in the VM's Settings > Security (running "
                     L"HyprV Hardnd as administrator may be required the first time, "
-                    L"to create the host's TPM key protector).");
+                    L"to create the host's TPM key protector)."));
         }
     }
 
@@ -2730,22 +2733,22 @@ namespace winrt::hyprv_app::implementation
         if (err == hyprv::app::ui::kDebuggerRefusedElevated)
         {
             hyprv::app::ui::ShowErrorDialog(get_weak(),
-                std::wstring{ L"Debugger launch disabled" },
-                std::wstring{ L"HyprV Hardnd is running as administrator, and the debugger command "
+                std::wstring{ TR(L"Debugger launch disabled") },
+                std::wstring{ TR(L"HyprV Hardnd is running as administrator, and the debugger command "
                     L"comes from settings.json, which any non-elevated program can modify. "
                     L"Launching it from here would let such a program run code as "
-                    L"administrator, so this feature is disabled in this build." });
+                    L"administrator, so this feature is disabled in this build.") });
         }
         else if (err != 0)
         {
             auto& s = hyprv::app::settings::Settings::Instance();
             HyprvAppLog(L"[main] debugger launch failed err=%lu", err);
             hyprv::app::ui::ShowErrorDialog(get_weak(),
-                std::wstring{ L"Couldn't launch the debugger" },
-                L"Failed to start \"" + s.EffectiveDebuggerExe(guid)
-                + L"\" (error " + std::to_wstring(err) +
-                L").\n\nCheck the debugger in App Settings → Debugger and the "
-                L"arguments in this VM's Debugger settings.");
+                std::wstring{ TR(L"Couldn't launch the debugger") },
+                TR(L"Failed to start \"") + s.EffectiveDebuggerExe(guid)
+                + TR(L"\" (error ") + std::to_wstring(err) +
+                TR(L").\n\nCheck the debugger in App Settings → Debugger and the "
+                L"arguments in this VM's Debugger settings."));
         }
     }
 
@@ -3316,7 +3319,7 @@ namespace winrt::hyprv_app::implementation
         {
             // VM disappeared while the flyout was open on it. Informative
             // header so the user knows what happened; then reset sections.
-            if (auto tb = flyoutVmName())  SetText(tb, L"(VM not found)");
+            if (auto tb = flyoutVmName())  SetText(tb, TR(L"(VM not found)"));
             if (auto tb = flyoutVmState()) SetText(tb, L"");
             ResetFlyoutSections();
             return;
@@ -3328,7 +3331,7 @@ namespace winrt::hyprv_app::implementation
         if (auto tb = flyoutVmState()) SetText(tb,winrt::hstring{ stateLine });
 
         if (auto tb = flyoutGeneration())
-            SetText(tb,winrt::hstring{ vm.generation.empty() ? L"-" : vm.generation });
+            SetText(tb,winrt::hstring{ vm.generation.empty() ? L"-" : TR(vm.generation.c_str()) });
         if (auto tb = flyoutVcpus())
             SetText(tb,winrt::hstring{ vm.numProcessors == 0
                 ? L"-" : std::to_wstring(vm.numProcessors) });
@@ -3381,8 +3384,8 @@ namespace winrt::hyprv_app::implementation
         {
             std::wstring sb;
             if (!vm.secureBootEnabled)         sb = L"-";
-            else if (vm.generation == L"Generation 1") sb = L"n/a (Gen 1)";
-            else                                sb = *vm.secureBootEnabled ? L"On" : L"Off";
+            else if (vm.generation == L"Generation 1") sb = TR(L"n/a (Gen 1)");
+            else                                sb = *vm.secureBootEnabled ? TR(L"On") : TR(L"Off");
             SetText(tb,winrt::hstring{ sb });
         }
         if (auto tb = flyoutBiosGuid())
@@ -3424,7 +3427,7 @@ namespace winrt::hyprv_app::implementation
         };
         if (auto tb = flyoutMemStartup())  SetText(tb,winrt::hstring{ memDash(vm.memStartupMb) });
         if (auto tb = flyoutMemDynamic())
-            SetText(tb,winrt::hstring{ vm.dynamicMemoryEnabled ? L"Enabled" : L"Disabled" });
+            SetText(tb,winrt::hstring{ vm.dynamicMemoryEnabled ? TR(L"Enabled") : TR(L"Disabled") });
         if (auto tb = flyoutMemMin())
             SetText(tb,winrt::hstring{ vm.dynamicMemoryEnabled ? memDash(vm.memMinMb)
                                                             : std::wstring{ L"-" } });
@@ -3442,8 +3445,8 @@ namespace winrt::hyprv_app::implementation
             std::wstring s;
             if (!vm.IsRunning() || vm.memoryAssignedMb == 0) s = L"-";
             else if (vm.memoryPressurePct == 0) s = L"-";
-            else if (vm.memoryPressurePct > 100) s = L"Warning";
-            else if (vm.memoryPressurePct > 80)  s = L"Low";
+            else if (vm.memoryPressurePct > 100) s = TR(L"Warning");
+            else if (vm.memoryPressurePct > 80)  s = TR(L"Low");
             else                                  s = L"OK";
             SetText(tb,winrt::hstring{ s });
         }
@@ -3510,13 +3513,13 @@ namespace winrt::hyprv_app::implementation
             std::wstring key = nic.macAddress.empty() ? nic.name : nic.macAddress;
             seen.insert(key);
 
-            std::wstring nameLine = nic.name.empty() ? std::wstring{ L"Network Adapter" }
+            std::wstring nameLine = nic.name.empty() ? std::wstring{ TR(L"Network Adapter") }
                                                     : nic.name;
             if (!nic.macAddress.empty())
                 nameLine += L"  ·  " + FormatMac(nic.macAddress);
-            if (nic.dynamicMac) nameLine += L" (dynamic)";
+            if (nic.dynamicMac) nameLine += TR(L" (dynamic)");
 
-            std::wstring statusText = nic.connected ? L"Connected" : L"Disconnected";
+            std::wstring statusText = nic.connected ? TR(L"Connected") : TR(L"Disconnected");
 
             auto findOrCreateValueTb = [&](
                 Microsoft::UI::Xaml::Controls::Grid const& grid,
@@ -3598,10 +3601,10 @@ namespace winrt::hyprv_app::implementation
                     Microsoft::UI::Xaml::Controls::Grid::SetColumn(tb, 0);
                     grid.Children().Append(tb);
                 };
-                addLabel(1, L"Switch");
+                addLabel(1, TR(L"Switch"));
                 addLabel(2, L"IPv4");
                 addLabel(3, L"IPv6");
-                addLabel(4, L"Status");
+                addLabel(4, TR(L"Status"));
 
                 card = Microsoft::UI::Xaml::Controls::Border{};
                 // CornerRadius / Padding / Background all live in the
@@ -3846,12 +3849,12 @@ namespace winrt::hyprv_app::implementation
         {
             std::wstring subtitle = s.creationTime ? FormatLocalTime(*s.creationTime)
                                                    : std::wstring{};
-            std::wstring display = s.elementName.empty() ? std::wstring{ L"(unnamed)" }
+            std::wstring display = s.elementName.empty() ? std::wstring{ TR(L"(unnamed)") }
                                                          : s.elementName;
             if (!subtitle.empty()) display += L"  ·  " + subtitle;
             rows.push_back({ s.path, std::move(display), s.depth, false });
             if (s.isCurrent)
-                rows.push_back({ kNowKey, std::wstring{ L"\x25CF Now" }, s.depth + 1, true });
+                rows.push_back({ kNowKey, std::wstring{ TR(L"\x25CF Now") }, s.depth + 1, true });
         }
 
         std::unordered_set<std::wstring> seen;
@@ -3970,11 +3973,11 @@ namespace winrt::hyprv_app::implementation
             return item;
         };
 
-        auto applyItem  = mkItem(L"Apply",          L"\xE7A7", [path](MainWindow* s) { s->ApplySnapshotAction(path); });
-        auto renameItem = mkItem(L"Rename\x2026",   L"\xE8AC", [path](MainWindow* s) { s->RenameSnapshotAction(path); });
+        auto applyItem  = mkItem(TR(L"Apply"),          L"\xE7A7", [path](MainWindow* s) { s->ApplySnapshotAction(path); });
+        auto renameItem = mkItem(TR(L"Rename\x2026"),   L"\xE8AC", [path](MainWindow* s) { s->RenameSnapshotAction(path); });
         menu.Items().Append(MenuFlyoutSeparator{});
-        auto delItem    = mkItem(L"Delete",         L"\xE74D", [path](MainWindow* s) { s->DeleteSnapshotAction(path, false); });
-        auto delSubItem = mkItem(L"Delete subtree", L"\xE74D", [path](MainWindow* s) { s->DeleteSnapshotAction(path, true); });
+        auto delItem    = mkItem(TR(L"Delete"),         L"\xE74D", [path](MainWindow* s) { s->DeleteSnapshotAction(path, false); });
+        auto delSubItem = mkItem(TR(L"Delete subtree"), L"\xE74D", [path](MainWindow* s) { s->DeleteSnapshotAction(path, true); });
 
         // Re-evaluate enabled state when the menu opens (disable everything while
         // a snapshot job is in flight).
@@ -3999,10 +4002,10 @@ namespace winrt::hyprv_app::implementation
         std::wstring vmGuid = m_flyoutVmGuid;
         std::wstring name = SnapshotNameForPath(path);
         std::wstring body =
-            L"Apply \"" + (name.empty() ? std::wstring{ L"this snapshot" } : name) +
-            L"\"?\n\nThe virtual machine's current state will be lost.";
+            TR(L"Apply \"") + (name.empty() ? std::wstring{ TR(L"this snapshot") } : name) +
+            TR(L"\"?\n\nThe virtual machine's current state will be lost.");
         hyprv::app::ui::ConfirmAndAct(get_weak(), L"applySnapshot",
-            L"Apply snapshot", body, L"Apply",
+            TR(L"Apply snapshot"), body, TR(L"Apply"),
             [vmGuid, path] {
                 hyprv::app::vm::VMManager::Instance().ApplySnapshot(vmGuid, path);
             });
@@ -4013,15 +4016,15 @@ namespace winrt::hyprv_app::implementation
         if (m_flyoutVmGuid.empty() || path.empty()) return;
         std::wstring vmGuid = m_flyoutVmGuid;
         std::wstring name = SnapshotNameForPath(path);
-        std::wstring quoted = L"\"" + (name.empty() ? std::wstring{ L"this snapshot" } : name) + L"\"";
+        std::wstring quoted = L"\"" + (name.empty() ? std::wstring{ TR(L"this snapshot") } : name) + L"\"";
         std::wstring body = subtree
-            ? L"Delete " + quoted + L" and ALL its descendants?\n\nThis can't be undone."
-            : L"Delete " + quoted + L"?\n\nThis can't be undone. Child snapshots stay; "
-              L"their parent rewires automatically.";
+            ? TR(L"Delete ") + quoted + TR(L" and ALL its descendants?\n\nThis can't be undone.")
+            : TR(L"Delete ") + quoted + TR(L"?\n\nThis can't be undone. Child snapshots stay; "
+              L"their parent rewires automatically.");
         hyprv::app::ui::ConfirmAndAct(get_weak(),
             subtree ? L"deleteSnapshotSubtree" : L"deleteSnapshot",
-            subtree ? L"Delete snapshot subtree" : L"Delete snapshot", body,
-            subtree ? L"Delete subtree" : L"Delete",
+            subtree ? TR(L"Delete snapshot subtree") : TR(L"Delete snapshot"), body,
+            subtree ? TR(L"Delete subtree") : TR(L"Delete"),
             [vmGuid, path, subtree] {
                 hyprv::app::vm::VMManager::Instance().DeleteSnapshot(vmGuid, path, subtree);
             });
@@ -4031,8 +4034,8 @@ namespace winrt::hyprv_app::implementation
     {
         if (path.empty()) return;
         std::wstring current = SnapshotNameForPath(path);
-        hyprv::app::ui::ShowInputDialog(get_weak(), L"Rename snapshot",
-            L"New name", current, L"Rename",
+        hyprv::app::ui::ShowInputDialog(get_weak(), TR(L"Rename snapshot"),
+            TR(L"New name"), current, TR(L"Rename"),
             [path](std::wstring newName) {
                 hyprv::app::vm::VMManager::Instance().RenameSnapshot(path, newName);
             });
@@ -4237,21 +4240,21 @@ namespace winrt::hyprv_app::implementation
         panel.Spacing(10);
         TextBlock text;
         text.TextWrapping(TextWrapping::Wrap);
-        text.Text(L"HyprV Hardnd can keep running in the notification area (the hidden icons of "
+        text.Text(TR(L"HyprV Hardnd can keep running in the notification area (the hidden icons of "
                   L"the taskbar): click its icon to reopen it, right-click it → Quit to close "
-                  L"it for good.\n\nYour VMs keep running either way.");
+                  L"it for good.\n\nYour VMs keep running either way."));
         panel.Children().Append(text);
         CheckBox remember;
         remember.IsChecked(true);
-        remember.Content(box_value(L"Remember my choice (App settings → General to change it)"));
+        remember.Content(box_value(TR(L"Remember my choice (App settings → General to change it)")));
         panel.Children().Append(remember);
 
         ContentDialog dlg;
-        dlg.Title(box_value(L"Close HyprV Hardnd?"));
+        dlg.Title(box_value(TR(L"Close HyprV Hardnd?")));
         dlg.Content(panel);
-        dlg.PrimaryButtonText(L"Keep running in the background");
-        dlg.SecondaryButtonText(L"Quit");
-        dlg.CloseButtonText(L"Cancel");
+        dlg.PrimaryButtonText(TR(L"Keep running in the background"));
+        dlg.SecondaryButtonText(TR(L"Quit"));
+        dlg.CloseButtonText(TR(L"Cancel"));
         dlg.DefaultButton(ContentDialogButton::Primary);
         dlg.XamlRoot(Content() ? Content().XamlRoot() : nullptr);
         if (auto fe = Content().try_as<FrameworkElement>())
@@ -4290,13 +4293,13 @@ namespace winrt::hyprv_app::implementation
         nid.uFlags           = NIF_MESSAGE | NIF_ICON | NIF_TIP;
         nid.uCallbackMessage = HyprvTrayCallbackMsg;
         nid.hIcon            = m_trayHIcon ? m_trayHIcon : LoadIconW(nullptr, IDI_APPLICATION);
-        wcscpy_s(nid.szTip, L"HyprV Hardnd (running in the background)");
+        wcscpy_s(nid.szTip, TR(L"HyprV Hardnd (running in the background)"));
         if (notifyFirstTime)
         {
             nid.uFlags |= NIF_INFO;
             nid.dwInfoFlags = NIIF_INFO | NIIF_RESPECT_QUIET_TIME;
-            wcscpy_s(nid.szInfoTitle, L"HyprV Hardnd is still running");
-            wcscpy_s(nid.szInfo, L"Click this icon to reopen it. Right-click → Quit to close it.");
+            wcscpy_s(nid.szInfoTitle, TR(L"HyprV Hardnd is still running"));
+            wcscpy_s(nid.szInfo, TR(L"Click this icon to reopen it. Right-click → Quit to close it."));
         }
         m_trayIconAdded = Shell_NotifyIconW(NIM_ADD, &nid) != FALSE;
         HyprvAppLog(L"[tray] icon add ok=%d", m_trayIconAdded ? 1 : 0);
@@ -4357,9 +4360,9 @@ namespace winrt::hyprv_app::implementation
         if (mouseMsg != WM_RBUTTONUP) return;
         HMENU menu = CreatePopupMenu();
         if (!menu) return;
-        AppendMenuW(menu, MF_STRING, 1, L"Open HyprV Hardnd");
+        AppendMenuW(menu, MF_STRING, 1, TR(L"Open HyprV Hardnd"));
         AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-        AppendMenuW(menu, MF_STRING, 2, L"Quit");
+        AppendMenuW(menu, MF_STRING, 2, TR(L"Quit"));
         SetMenuDefaultItem(menu, 1, FALSE);
         POINT pt{};
         GetCursorPos(&pt);

@@ -24,6 +24,7 @@
 extern void HyprvAppLog(const wchar_t* fmt, ...);
 
 #include "PureHelpers.h"
+#include "i18n/I18n.h"
 using hyprv::pure::NumOr;
 
 using namespace winrt;
@@ -101,7 +102,7 @@ namespace
             return std::nullopt;
         COMDLG_FILTERSPEC filters[] = {
             { filterLabel,        filterPattern },
-            { L"All files (*.*)", L"*.*"        },
+            { TR(L"All files (*.*)"), L"*.*"        },
         };
         dlg->SetFileTypes(ARRAYSIZE(filters), filters);
         dlg->SetTitle(title);
@@ -120,13 +121,13 @@ namespace
 
     std::optional<std::wstring> PickIsoFile()
     {
-        return PickFileDialog(L"Select a disc image",
-                              L"Disc image (*.iso)", L"*.iso");
+        return PickFileDialog(TR(L"Select a disc image"),
+                              TR(L"Disc image (*.iso)"), L"*.iso");
     }
     std::optional<std::wstring> PickVhdFile()
     {
-        return PickFileDialog(L"Select a virtual hard disk",
-                              L"Virtual hard disk (*.vhdx;*.vhd)", L"*.vhdx;*.vhd");
+        return PickFileDialog(TR(L"Select a virtual hard disk"),
+                              TR(L"Virtual hard disk (*.vhdx;*.vhd)"), L"*.vhdx;*.vhd");
     }
 
     // Folder picker (IFileOpenDialog + FOS_PICKFOLDERS) — for the checkpoint
@@ -162,11 +163,11 @@ namespace
                 nullptr, CLSCTX_INPROC_SERVER)))
             return std::nullopt;
         COMDLG_FILTERSPEC filters[] = {
-            { L"Virtual hard disk (*.vhdx)", L"*.vhdx" },
+            { TR(L"Virtual hard disk (*.vhdx)"), L"*.vhdx" },
         };
         dlg->SetFileTypes(ARRAYSIZE(filters), filters);
         dlg->SetDefaultExtension(L"vhdx");
-        dlg->SetTitle(L"Create new virtual hard disk");
+        dlg->SetTitle(TR(L"Create new virtual hard disk"));
         if (FAILED(dlg->Show(GetActiveWindow())))
             return std::nullopt;
         CComPtr<IShellItem> item;
@@ -286,7 +287,7 @@ namespace winrt::hyprv_app::implementation
         if (!vmOpt)
         {
             HyprvAppLog(L"[settings-dlg] SetVm: VM not found guid=%s", vmGuid.c_str());
-            ShowError(L"VM not found.");
+            ShowError(TR(L"VM not found."));
             return;
         }
         m_vmState = vmOpt->state;
@@ -298,7 +299,7 @@ namespace winrt::hyprv_app::implementation
         // different VM picks up the new name automatically).
         if (!vmOpt->elementName.empty())
         {
-            std::wstring t = L"Virtual Machine Settings \x2014 ";
+            std::wstring t = TR(L"Virtual Machine Settings \x2014 ");
             t += vmOpt->elementName;
             this->Title(winrt::box_value(winrt::hstring{ t }));
         }
@@ -308,6 +309,7 @@ namespace winrt::hyprv_app::implementation
         // user's first reaching for "what's this VM called" and gives an
         // editable text field on open instead of a numeric form.
         if (auto nav = navManagement()) nav.SelectedIndex(0);
+        hyprv::i18n::TranslateTree(*this);   // HyprV Hardnd: static XAML text
     }
 
     void VmSettingsDialog::OnNavSelectionChanged(
@@ -501,10 +503,10 @@ namespace winrt::hyprv_app::implementation
         if (auto it = navFirmwareItem())
         {
             it.Visibility(Microsoft::UI::Xaml::Visibility::Visible);
-            it.Content(box_value(winrt::hstring{ m_isGen2 ? L"Firmware" : L"BIOS" }));
+            it.Content(box_value(winrt::hstring{ m_isGen2 ? TR(L"Firmware") : L"BIOS" }));
         }
         if (auto t = firmwareSectionTitle())
-            t.Text(winrt::hstring{ m_isGen2 ? L"Firmware" : L"BIOS" });
+            t.Text(winrt::hstring{ m_isGen2 ? TR(L"Firmware") : L"BIOS" });
         m_origSecureBootEnabled = vm.secureBootEnabled.value_or(false);
         // Resolve the stored template GUID to a combo index. Unrecognized
         // (or absent) → fall back to index 0 (Microsoft Windows) for both
@@ -741,7 +743,7 @@ namespace winrt::hyprv_app::implementation
 
                     Microsoft::UI::Xaml::Controls::TextBlock label;
                     std::wstring labelText = nic.name.empty()
-                        ? std::wstring{ L"Network Adapter" } : nic.name;
+                        ? std::wstring{ TR(L"Network Adapter") } : nic.name;
                     label.Text(winrt::hstring{ labelText });
                     label.FontSize(12);
                     label.TextWrapping(Microsoft::UI::Xaml::TextWrapping::NoWrap);
@@ -799,14 +801,14 @@ namespace winrt::hyprv_app::implementation
                     macGrid.Margin(Microsoft::UI::Xaml::ThicknessHelper::FromUniformLength(0));
 
                     Microsoft::UI::Xaml::Controls::TextBlock macLabel;
-                    macLabel.Text(winrt::hstring{ L"MAC address" });
+                    macLabel.Text(winrt::hstring{ TR(L"MAC address") });
                     macLabel.FontSize(12);
                     macLabel.VerticalAlignment(Microsoft::UI::Xaml::VerticalAlignment::Center);
                     Microsoft::UI::Xaml::Controls::Grid::SetColumn(macLabel, 0);
                     macGrid.Children().Append(macLabel);
 
                     Microsoft::UI::Xaml::Controls::CheckBox dynCheck;
-                    dynCheck.Content(winrt::box_value(winrt::hstring{ L"Dynamic" }));
+                    dynCheck.Content(winrt::box_value(winrt::hstring{ TR(L"Dynamic") }));
                     dynCheck.FontSize(12);
                     dynCheck.MinHeight(26);
                     dynCheck.IsChecked(nic.dynamicMac);
@@ -884,7 +886,7 @@ namespace winrt::hyprv_app::implementation
                     vlanModeCombo.FontSize(12); vlanModeCombo.MinHeight(28);
                     vlanModeCombo.Width(150);
                     vlanModeCombo.HorizontalAlignment(Microsoft::UI::Xaml::HorizontalAlignment::Left);
-                    for (auto* m : { L"Untagged", L"Access", L"Trunk", L"Private" })
+                    for (auto* m : { TR(L"Untagged"), TR(L"Access"), L"Trunk", TR(L"Private") })
                         vlanModeCombo.Items().Append(winrt::box_value(winrt::hstring{ m }));
                     vlanModeCombo.SelectedIndex(nic.vlanMode <= 3 ? static_cast<int>(nic.vlanMode) : 0);
                     Microsoft::UI::Xaml::Controls::Grid::SetColumn(vlanModeCombo, 1);
@@ -893,37 +895,37 @@ namespace winrt::hyprv_app::implementation
 
                     // Access sub-panel: VLAN ID.
                     auto accessPanel = mkVlanSub();
-                    accessPanel.Children().Append(mkVlanLbl(L"VLAN ID"));
+                    accessPanel.Children().Append(mkVlanLbl(TR(L"VLAN ID")));
                     auto vlanBox = mkVlanNum(nic.vlanMode == 1 ? nic.vlanId : 0, 1);
                     accessPanel.Children().Append(vlanBox);
                     vlanGrid.Children().Append(accessPanel);
 
                     // Trunk sub-panel: Native VLAN + Allowed list.
                     auto trunkPanel = mkVlanSub();
-                    trunkPanel.Children().Append(mkVlanLbl(L"Native"));
+                    trunkPanel.Children().Append(mkVlanLbl(TR(L"Native")));
                     auto nativeVlanBox = mkVlanNum(nic.nativeVlanId, 0);
                     trunkPanel.Children().Append(nativeVlanBox);
-                    trunkPanel.Children().Append(mkVlanLbl(L"Allowed"));
+                    trunkPanel.Children().Append(mkVlanLbl(TR(L"Allowed")));
                     Microsoft::UI::Xaml::Controls::TextBox trunkListBox;
                     trunkListBox.FontSize(12); trunkListBox.MinHeight(28);
                     trunkListBox.Width(180);
-                    trunkListBox.PlaceholderText(winrt::hstring{ L"e.g. 10,20,30 or 1-50" });
+                    trunkListBox.PlaceholderText(winrt::hstring{ TR(L"e.g. 10,20,30 or 1-50") });
                     trunkListBox.Text(winrt::hstring{ FormatVlanList(nic.trunkVlanList) });
                     trunkPanel.Children().Append(trunkListBox);
                     vlanGrid.Children().Append(trunkPanel);
 
                     // Private sub-panel: Primary + Secondary + role.
                     auto privatePanel = mkVlanSub();
-                    privatePanel.Children().Append(mkVlanLbl(L"Primary"));
+                    privatePanel.Children().Append(mkVlanLbl(TR(L"Primary")));
                     auto primaryVlanBox = mkVlanNum(nic.primaryVlanId, 0);
                     privatePanel.Children().Append(primaryVlanBox);
-                    privatePanel.Children().Append(mkVlanLbl(L"Secondary"));
+                    privatePanel.Children().Append(mkVlanLbl(TR(L"Secondary")));
                     auto secondaryVlanBox = mkVlanNum(nic.secondaryVlanId, 0);
                     privatePanel.Children().Append(secondaryVlanBox);
                     Microsoft::UI::Xaml::Controls::ComboBox pvlanRoleCombo;
                     pvlanRoleCombo.FontSize(12); pvlanRoleCombo.MinHeight(28);
                     pvlanRoleCombo.Width(140);
-                    for (auto* r : { L"Isolated", L"Community", L"Promiscuous" })
+                    for (auto* r : { TR(L"Isolated"), TR(L"Community"), TR(L"Promiscuous") })
                         pvlanRoleCombo.Items().Append(winrt::box_value(winrt::hstring{ r }));
                     pvlanRoleCombo.SelectedIndex(nic.pvlanMode >= 1 && nic.pvlanMode <= 3
                         ? static_cast<int>(nic.pvlanMode - 1) : 0);
@@ -959,7 +961,7 @@ namespace winrt::hyprv_app::implementation
                         advGrid.ColumnSpacing(8);
                     }
                     Microsoft::UI::Xaml::Controls::TextBlock advLabel;
-                    advLabel.Text(winrt::hstring{ L"Advanced" });
+                    advLabel.Text(winrt::hstring{ TR(L"Advanced") });
                     advLabel.FontSize(12);
                     // Top-aligned so it lines up with the first checkbox row
                     // (the value column is now two rows tall).
@@ -977,13 +979,13 @@ namespace winrt::hyprv_app::implementation
                         cb.IsChecked(val);
                         return cb;
                     };
-                    auto spoofCheck       = mkAdvCheck(L"MAC spoofing", nic.macSpoofing);
-                    auto dhcpGuardCheck   = mkAdvCheck(L"DHCP guard",   nic.dhcpGuard);
-                    auto routerGuardCheck = mkAdvCheck(L"Router guard", nic.routerGuard);
-                    auto teamingCheck     = mkAdvCheck(L"NIC teaming",  nic.nicTeaming);
-                    auto protectedCheck   = mkAdvCheck(L"Protected network", nic.clusterMonitored);
-                    auto deviceNamingCheck = mkAdvCheck(L"Device naming", nic.deviceNaming);
-                    auto ieeePriorityCheck = mkAdvCheck(L"IEEE priority tag", nic.ieeePriorityTag);
+                    auto spoofCheck       = mkAdvCheck(TR(L"MAC spoofing"), nic.macSpoofing);
+                    auto dhcpGuardCheck   = mkAdvCheck(TR(L"DHCP guard"),   nic.dhcpGuard);
+                    auto routerGuardCheck = mkAdvCheck(TR(L"Router guard"), nic.routerGuard);
+                    auto teamingCheck     = mkAdvCheck(TR(L"NIC teaming"),  nic.nicTeaming);
+                    auto protectedCheck   = mkAdvCheck(TR(L"Protected network"), nic.clusterMonitored);
+                    auto deviceNamingCheck = mkAdvCheck(TR(L"Device naming"), nic.deviceNaming);
+                    auto ieeePriorityCheck = mkAdvCheck(TR(L"IEEE priority tag"), nic.ieeePriorityTag);
                     // Generic horizontal row helper (still used by the hardware-
                     // acceleration section below).
                     auto mkAdvRow = []() {
@@ -1042,7 +1044,7 @@ namespace winrt::hyprv_app::implementation
                         pmGrid.ColumnSpacing(8);
                     }
                     Microsoft::UI::Xaml::Controls::TextBlock pmLabel;
-                    pmLabel.Text(winrt::hstring{ L"Port mirroring" });
+                    pmLabel.Text(winrt::hstring{ TR(L"Port mirroring") });
                     pmLabel.FontSize(12);
                     pmLabel.VerticalAlignment(Microsoft::UI::Xaml::VerticalAlignment::Center);
                     Microsoft::UI::Xaml::Controls::Grid::SetColumn(pmLabel, 0);
@@ -1053,7 +1055,7 @@ namespace winrt::hyprv_app::implementation
                     portMirrorCombo.Width(180);
                     portMirrorCombo.HorizontalAlignment(Microsoft::UI::Xaml::HorizontalAlignment::Left);
                     // Index == MonitorMode value: 0=None, 1=Destination, 2=Source.
-                    portMirrorCombo.Items().Append(box_value(winrt::hstring{ L"None" }));
+                    portMirrorCombo.Items().Append(box_value(winrt::hstring{ TR(L"None") }));
                     portMirrorCombo.Items().Append(box_value(winrt::hstring{ L"Destination" }));
                     portMirrorCombo.Items().Append(box_value(winrt::hstring{ L"Source" }));
                     portMirrorCombo.SelectedIndex(nic.portMirroring <= 2 ? nic.portMirroring : 0);
@@ -1080,7 +1082,7 @@ namespace winrt::hyprv_app::implementation
                         bwGrid.ColumnSpacing(8);
                     }
                     Microsoft::UI::Xaml::Controls::TextBlock bwLabel;
-                    bwLabel.Text(winrt::hstring{ L"Bandwidth (Mbps)" });
+                    bwLabel.Text(winrt::hstring{ TR(L"Bandwidth (Mbps)") });
                     bwLabel.FontSize(12);
                     bwLabel.VerticalAlignment(Microsoft::UI::Xaml::VerticalAlignment::Center);
                     Microsoft::UI::Xaml::Controls::Grid::SetColumn(bwLabel, 0);
@@ -1135,16 +1137,16 @@ namespace winrt::hyprv_app::implementation
                         haGrid.ColumnSpacing(8);
                     }
                     Microsoft::UI::Xaml::Controls::TextBlock haLabel;
-                    haLabel.Text(winrt::hstring{ L"Hardware acceleration" });
+                    haLabel.Text(winrt::hstring{ TR(L"Hardware acceleration") });
                     haLabel.FontSize(12);
                     haLabel.VerticalAlignment(Microsoft::UI::Xaml::VerticalAlignment::Top);
                     haLabel.Margin(Microsoft::UI::Xaml::ThicknessHelper::FromLengths(0, 4, 0, 0));
                     Microsoft::UI::Xaml::Controls::Grid::SetColumn(haLabel, 0);
                     haGrid.Children().Append(haLabel);
 
-                    auto vmqCheck   = mkAdvCheck(L"Virtual machine queue (VMQ)", nic.vmqEnabled);
+                    auto vmqCheck   = mkAdvCheck(TR(L"Virtual machine queue (VMQ)"), nic.vmqEnabled);
                     auto sriovCheck = mkAdvCheck(L"SR-IOV", nic.sriovEnabled);
-                    auto ipsecCheck = mkAdvCheck(L"IPsec task offloading", nic.ipsecOffload);
+                    auto ipsecCheck = mkAdvCheck(TR(L"IPsec task offloading"), nic.ipsecOffload);
                     Microsoft::UI::Xaml::Controls::NumberBox ipsecMaxBox;
                     ipsecMaxBox.FontSize(12);
                     ipsecMaxBox.MinHeight(28);
@@ -1172,7 +1174,7 @@ namespace winrt::hyprv_app::implementation
                     haRow2.VerticalAlignment(Microsoft::UI::Xaml::VerticalAlignment::Center);
                     haRow2.Children().Append(ipsecCheck);
                     Microsoft::UI::Xaml::Controls::TextBlock saLbl;
-                    saLbl.Text(winrt::hstring{ L"Max SA" });
+                    saLbl.Text(winrt::hstring{ TR(L"Max SA") });
                     saLbl.FontSize(12);
                     saLbl.VerticalAlignment(Microsoft::UI::Xaml::VerticalAlignment::Center);
                     haRow2.Children().Append(saLbl);
@@ -1188,7 +1190,7 @@ namespace winrt::hyprv_app::implementation
                     // Per-card "Remove this adapter" — gated to VM Off in
                     // ApplyStateGating. Checked rows are removed at Save.
                     Microsoft::UI::Xaml::Controls::CheckBox removeCheck;
-                    removeCheck.Content(winrt::box_value(winrt::hstring{ L"Remove this adapter" }));
+                    removeCheck.Content(winrt::box_value(winrt::hstring{ TR(L"Remove this adapter") }));
                     removeCheck.FontSize(12);
                     removeCheck.MinHeight(26);
                     removeCheck.VerticalAlignment(Microsoft::UI::Xaml::VerticalAlignment::Center);
@@ -1211,15 +1213,15 @@ namespace winrt::hyprv_app::implementation
                     {
                     case 1:  nicSummary = L"VLAN " + std::to_wstring(nic.vlanId); break;
                     case 2:  nicSummary = L"Trunk"; break;
-                    case 3:  nicSummary = L"Private"; break;
+                    case 3:  nicSummary = TR(L"Private"); break;
                     default: break;   // untagged is the default — no label
                     }
                     if (!nic.dynamicMac)   // static MAC is a deliberate, non-default choice
                     {
                         if (!nicSummary.empty()) nicSummary += L" · ";
-                        nicSummary += L"Static MAC";
+                        nicSummary += TR(L"Static MAC");
                     }
-                    auto advInner = MakeAdvancedExpander(cardPanel, L"Settings", nicSummary);
+                    auto advInner = MakeAdvancedExpander(cardPanel, TR(L"Settings"), nicSummary);
                     advInner.Children().Append(macGrid);
                     advInner.Children().Append(vlanGrid);
                     advInner.Children().Append(pmGrid);
@@ -1598,7 +1600,7 @@ namespace winrt::hyprv_app::implementation
                 std::wstring txt = c.label;
                 if (!c.usedSlots.empty())
                     txt += L"  \x00b7  " + std::to_wstring(c.usedSlots.size())
-                         + (c.usedSlots.size() == 1 ? L" device" : L" devices");
+                         + (c.usedSlots.size() == 1 ? TR(L" device") : TR(L" devices"));
                 label.Text(winrt::hstring{ txt });
                 label.FontSize(12);
                 label.VerticalAlignment(Microsoft::UI::Xaml::VerticalAlignment::Center);
@@ -1609,7 +1611,7 @@ namespace winrt::hyprv_app::implementation
                 if (c.isScsi)
                 {
                     MUXC::Button rm;
-                    rm.Content(winrt::box_value(winrt::hstring{ L"Remove" }));
+                    rm.Content(winrt::box_value(winrt::hstring{ TR(L"Remove") }));
                     rm.FontSize(12);
                     MUXC::Grid::SetColumn(rm, 1);
                     auto weak = get_weak();
@@ -1645,12 +1647,12 @@ namespace winrt::hyprv_app::implementation
                 std::wstring txt = disk.path;
                 std::wstring meta = disk.controller.empty()
                     ? std::wstring{}
-                    : disk.controller + L" \x00b7 Slot " + std::to_wstring(disk.slot);
+                    : disk.controller + TR(L" \x00b7 Slot ") + std::to_wstring(disk.slot);
                 auto sz = FormatDiskSize(disk.fileSizeBytes);
                 if (!sz.empty()) meta += (meta.empty() ? L"" : L"   ") + sz;
                 // Mark a pass-through so it's distinguishable from a VHD file.
                 if (disk.isPassthrough)
-                    meta += (meta.empty() ? L"" : L"   ") + std::wstring{ L"Physical disk (pass-through)" };
+                    meta += (meta.empty() ? L"" : L"   ") + std::wstring{ TR(L"Physical disk (pass-through)") };
                 if (!meta.empty()) txt += L"\n" + meta;
                 tb.Text(winrt::hstring{ txt });
                 tb.FontSize(12);
@@ -1661,7 +1663,7 @@ namespace winrt::hyprv_app::implementation
                 // mirroring the NIC card's "Remove this adapter" placement —
                 // device-specific options sit above, the remove control below.
                 MUXC::CheckBox detach;
-                detach.Content(winrt::box_value(winrt::hstring{ L"Detach" }));
+                detach.Content(winrt::box_value(winrt::hstring{ TR(L"Detach") }));
                 detach.FontSize(12);
                 detach.MinHeight(26);
                 detach.VerticalAlignment(Microsoft::UI::Xaml::VerticalAlignment::Center);
@@ -1722,7 +1724,7 @@ namespace winrt::hyprv_app::implementation
                         diskSummary = L"QoS min " + std::to_wstring(disk.iopsMin) + L" IOPS";
                     else if (disk.iopsMax > 0)
                         diskSummary = L"QoS max " + std::to_wstring(disk.iopsMax) + L" IOPS";
-                    MakeAdvancedExpander(panel, L"Settings", diskSummary)
+                    MakeAdvancedExpander(panel, TR(L"Settings"), diskSummary)
                         .Children().Append(qosPanel);
                 }
 
@@ -1769,7 +1771,7 @@ namespace winrt::hyprv_app::implementation
                 {
                     MUXC::TextBlock loc;
                     loc.Text(winrt::hstring{
-                        drv.controller + L" \x00b7 Slot " + std::to_wstring(drv.slot) });
+                        drv.controller + TR(L" \x00b7 Slot ") + std::to_wstring(drv.slot) });
                     loc.FontSize(11);
                     if (secondary) loc.Foreground(secondary);
                     panel.Children().Append(loc);
@@ -1792,12 +1794,12 @@ namespace winrt::hyprv_app::implementation
                 pathBox.Text(winrt::hstring{ drv.mediaPath });
                 pathBox.FontSize(12);
                 pathBox.MinHeight(28);
-                pathBox.PlaceholderText(winrt::hstring{ L"(empty) — Browse for an ISO" });
+                pathBox.PlaceholderText(winrt::hstring{ TR(L"(empty) — Browse for an ISO") });
                 MUXC::Grid::SetColumn(pathBox, 0);
                 grid.Children().Append(pathBox);
 
                 MUXC::Button browse;
-                browse.Content(winrt::box_value(winrt::hstring{ L"Browse..." }));
+                browse.Content(winrt::box_value(winrt::hstring{ TR(L"Browse...") }));
                 browse.FontSize(12);
                 MUXC::Grid::SetColumn(browse, 1);
                 browse.Click([pathBox](winrt::Windows::Foundation::IInspectable const&,
@@ -1808,7 +1810,7 @@ namespace winrt::hyprv_app::implementation
                 grid.Children().Append(browse);
 
                 MUXC::Button eject;
-                eject.Content(winrt::box_value(winrt::hstring{ L"Eject" }));
+                eject.Content(winrt::box_value(winrt::hstring{ TR(L"Eject") }));
                 eject.FontSize(12);
                 MUXC::Grid::SetColumn(eject, 2);
                 eject.Click([pathBox](winrt::Windows::Foundation::IInspectable const&,
@@ -1820,7 +1822,7 @@ namespace winrt::hyprv_app::implementation
                 panel.Children().Append(grid);
 
                 MUXC::CheckBox removeCheck;
-                removeCheck.Content(winrt::box_value(winrt::hstring{ L"Remove this drive" }));
+                removeCheck.Content(winrt::box_value(winrt::hstring{ TR(L"Remove this drive") }));
                 removeCheck.FontSize(12);
                 removeCheck.MinHeight(26);
                 removeCheck.VerticalAlignment(Microsoft::UI::Xaml::VerticalAlignment::Center);
@@ -1918,9 +1920,9 @@ namespace winrt::hyprv_app::implementation
         auto dq = DispatcherQueue();
         if (HasUnsavedStorageEdits())
         {
-            ShowError(L"Save or cancel your pending storage changes first: adding or removing a SCSI "
+            ShowError(TR(L"Save or cancel your pending storage changes first: adding or removing a SCSI "
                       L"controller is applied immediately (Cancel does not undo it) and reloads the "
-                      L"storage list.");
+                      L"storage list."));
             co_return;
         }
 
@@ -1937,9 +1939,9 @@ namespace winrt::hyprv_app::implementation
         }
         else
         {
-            ShowError(L"Failed to remove the SCSI controller. It can only be "
+            ShowError(TR(L"Failed to remove the SCSI controller. It can only be "
                       L"removed while the VM is off and after detaching its "
-                      L"devices.");
+                      L"devices."));
         }
 
         if (auto ov = savingOverlay())
@@ -1987,7 +1989,7 @@ namespace winrt::hyprv_app::implementation
         {
             if (taken.count(s)) continue;
             Microsoft::UI::Xaml::Controls::ComboBoxItem item;
-            item.Content(winrt::box_value(winrt::hstring{ L"Slot " + std::to_wstring(s) }));
+            item.Content(winrt::box_value(winrt::hstring{ TR(L"Slot ") + std::to_wstring(s) }));
             item.Tag(winrt::box_value(s));
             item.FontSize(12);
             slotCombo.Items().Append(item);
@@ -2107,8 +2109,8 @@ namespace winrt::hyprv_app::implementation
         if (auto t = physNoDisksText())
         {
             t.Text(winrt::hstring{ (!any && !IsProcessElevated())
-                ? L"Run HyprV Hardnd as administrator to attach a physical disk."
-                : L"No offline physical disks are available." });
+                ? TR(L"Run HyprV Hardnd as administrator to attach a physical disk.")
+                : TR(L"No offline physical disks are available.") });
             t.Visibility(any ? Microsoft::UI::Xaml::Visibility::Collapsed
                              : Microsoft::UI::Xaml::Visibility::Visible);
         }
@@ -2148,13 +2150,13 @@ namespace winrt::hyprv_app::implementation
             Microsoft::UI::Xaml::Controls::StackPanel panel;
             panel.Spacing(2);
             Microsoft::UI::Xaml::Controls::TextBlock pathTb;
-            pathTb.Text(winrt::hstring{ L"Physical disk: " + label +
-                L"  \x2014 the VM will get raw, exclusive access to this whole disk" });
+            pathTb.Text(winrt::hstring{ TR(L"Physical disk: ") + label +
+                TR(L"  \x2014 the VM will get raw, exclusive access to this whole disk") });
             pathTb.FontSize(12);
             pathTb.TextWrapping(Microsoft::UI::Xaml::TextWrapping::Wrap);
             panel.Children().Append(pathTb);
             panel.Children().Append(MakeMetaTextBlock(
-                L"Attach to " + DestinationLabel(pa.ctrlRef, pa.slot)));
+                TR(L"Attach to ") + DestinationLabel(pa.ctrlRef, pa.slot)));
             Microsoft::UI::Xaml::Controls::Border card;
             if (auto st = Microsoft::UI::Xaml::Application::Current()
                     .Resources().TryLookup(winrt::box_value(
@@ -2179,7 +2181,7 @@ namespace winrt::hyprv_app::implementation
         std::wstring label = L"auto";
         for (auto const& c : m_controllers)
             if (c.ref == ctrlRef) { label = c.label; break; }
-        if (slot >= 0) label += L" \x00b7 Slot " + std::to_wstring(slot);
+        if (slot >= 0) label += TR(L" \x00b7 Slot ") + std::to_wstring(slot);
         return label;
     }
 
@@ -2230,7 +2232,7 @@ namespace winrt::hyprv_app::implementation
             pathTb.TextWrapping(Microsoft::UI::Xaml::TextWrapping::Wrap);
             panel.Children().Append(pathTb);
             panel.Children().Append(MakeMetaTextBlock(
-                L"Attach to " + DestinationLabel(pa.ctrlRef, pa.slot)));
+                TR(L"Attach to ") + DestinationLabel(pa.ctrlRef, pa.slot)));
 
             Microsoft::UI::Xaml::Controls::Border card;
             if (auto st = Microsoft::UI::Xaml::Application::Current()
@@ -2284,8 +2286,8 @@ namespace winrt::hyprv_app::implementation
             panel.Children().Append(pathTb);
 
             panel.Children().Append(MakeMetaTextBlock(
-                L"New " + std::to_wstring(static_cast<uint64_t>(gb)) + L" GB " +
-                (dynamic ? std::wstring{ L"dynamic" } : std::wstring{ L"fixed" }) +
+                TR(L"New ") + std::to_wstring(static_cast<uint64_t>(gb)) + TR(L" GB ") +
+                (dynamic ? std::wstring{ TR(L"dynamic") } : std::wstring{ TR(L"fixed") }) +
                 L" \x00b7 " + DestinationLabel(pc.ctrlRef, pc.slot)));
 
             Microsoft::UI::Xaml::Controls::Border card;
@@ -2322,14 +2324,14 @@ namespace winrt::hyprv_app::implementation
             panel.Spacing(2);
 
             Microsoft::UI::Xaml::Controls::TextBlock title;
-            title.Text(winrt::hstring{ L"New Network Adapter" });
+            title.Text(winrt::hstring{ TR(L"New Network Adapter") });
             title.FontSize(12);
             panel.Children().Append(title);
 
             Microsoft::UI::Xaml::Controls::TextBlock meta;
             meta.Text(winrt::hstring{
-                sw.empty() ? std::wstring{ L"Not connected" }
-                           : (L"Connect to " + sw) });
+                sw.empty() ? std::wstring{ TR(L"Not connected") }
+                           : (TR(L"Connect to ") + sw) });
             meta.FontSize(11);
             meta.Foreground(Microsoft::UI::Xaml::Application::Current()
                 .Resources().TryLookup(winrt::box_value(winrt::hstring{
@@ -2365,12 +2367,12 @@ namespace winrt::hyprv_app::implementation
             panel.Spacing(2);
 
             Microsoft::UI::Xaml::Controls::TextBlock title;
-            title.Text(winrt::hstring{ L"New DVD Drive" });
+            title.Text(winrt::hstring{ TR(L"New DVD Drive") });
             title.FontSize(12);
             panel.Children().Append(title);
 
             panel.Children().Append(MakeMetaTextBlock(
-                L"Empty drive \x00b7 " + DestinationLabel(da.ctrlRef, da.slot)));
+                TR(L"Empty drive \x00b7 ") + DestinationLabel(da.ctrlRef, da.slot)));
 
             Microsoft::UI::Xaml::Controls::Border card;
             if (auto st = Microsoft::UI::Xaml::Application::Current()
@@ -2396,9 +2398,9 @@ namespace winrt::hyprv_app::implementation
         auto dq = DispatcherQueue();
         if (HasUnsavedStorageEdits())
         {
-            ShowError(L"Save or cancel your pending storage changes first: adding or removing a SCSI "
+            ShowError(TR(L"Save or cancel your pending storage changes first: adding or removing a SCSI "
                       L"controller is applied immediately (Cancel does not undo it) and reloads the "
-                      L"storage list.");
+                      L"storage list."));
             co_return;
         }
 
@@ -2423,9 +2425,9 @@ namespace winrt::hyprv_app::implementation
         }
         else
         {
-            ShowError(L"Failed to add a SCSI controller. A VM can have at most "
+            ShowError(TR(L"Failed to add a SCSI controller. A VM can have at most "
                       L"4 SCSI controllers, and they can only be added while it "
-                      L"is off.");
+                      L"is off."));
         }
 
         if (auto ov = savingOverlay())
@@ -2439,7 +2441,7 @@ namespace winrt::hyprv_app::implementation
         Windows::Foundation::IInspectable const&,
         Microsoft::UI::Xaml::RoutedEventArgs const&)
     {
-        if (auto picked = PickFolder(L"Select the checkpoint file location"))
+        if (auto picked = PickFolder(TR(L"Select the checkpoint file location")))
             if (auto b = checkpointLocationBox())
                 b.Text(winrt::hstring{ *picked });
     }
@@ -2448,7 +2450,7 @@ namespace winrt::hyprv_app::implementation
         Windows::Foundation::IInspectable const&,
         Microsoft::UI::Xaml::RoutedEventArgs const&)
     {
-        if (auto picked = PickFolder(L"Select the smart paging file location"))
+        if (auto picked = PickFolder(TR(L"Select the smart paging file location")))
             if (auto b = smartPagingLocationBox())
                 b.Text(winrt::hstring{ *picked });
     }
@@ -2692,7 +2694,7 @@ namespace winrt::hyprv_app::implementation
 
         if (m_vmGuid.empty())
         {
-            ShowError(L"No VM bound.");
+            ShowError(TR(L"No VM bound."));
             args.Cancel(true);
             deferral.Complete();
             co_return;
@@ -2704,7 +2706,7 @@ namespace winrt::hyprv_app::implementation
         p.notesChanged = p.newNotes != m_origNotes;
         if (p.nameChanged && p.newName.empty())
         {
-            ShowError(L"Name cannot be empty.");
+            ShowError(TR(L"Name cannot be empty."));
             args.Cancel(true);
             deferral.Complete();
             co_return;
@@ -3042,8 +3044,8 @@ namespace winrt::hyprv_app::implementation
                 {
                     if (!newDyn && newMac.size() != 12)
                     {
-                        ShowError(L"MAC address must be 12 hexadecimal digits "
-                                  L"(e.g. 00:15:5D:01:3D:02).");
+                        ShowError(TR(L"MAC address must be 12 hexadecimal digits "
+                                  L"(e.g. 00:15:5D:01:3D:02)."));
                         args.Cancel(true);
                         deferral.Complete();
                         co_return;
@@ -3102,8 +3104,8 @@ namespace winrt::hyprv_app::implementation
                 // A trunk with no allowed VLANs is invalid — Hyper-V rejects it.
                 if (changed && cfg.mode == 2 && cfg.trunkVlanList.empty())
                 {
-                    ShowError(L"Trunk mode needs at least one allowed VLAN "
-                              L"(e.g. 10,20,30 or 1-50).");
+                    ShowError(TR(L"Trunk mode needs at least one allowed VLAN "
+                              L"(e.g. 10,20,30 or 1-50)."));
                     args.Cancel(true);
                     deferral.Complete();
                     co_return;
@@ -3315,12 +3317,12 @@ namespace winrt::hyprv_app::implementation
         auto& vmm = hyprv::app::vm::VMManager::Instance();
         std::vector<std::wstring> errors;
 
-        if (p.nameChanged   && !vmm.RenameVM(vmGuid, p.newName))   errors.push_back(L"Failed to rename VM.");
-        if (p.notesChanged  && !vmm.SetNotes(vmGuid, p.newNotes))  errors.push_back(L"Failed to save notes.");
-        if (p.memChanged    && !vmm.SetMemoryConfig(vmGuid, p.newMem))     errors.push_back(L"Failed to save memory settings.");
-        if (p.cpuChanged    && !vmm.SetProcessorConfig(vmGuid, p.newCpu))  errors.push_back(L"Failed to save processor settings.");
+        if (p.nameChanged   && !vmm.RenameVM(vmGuid, p.newName))   errors.push_back(TR(L"Failed to rename VM."));
+        if (p.notesChanged  && !vmm.SetNotes(vmGuid, p.newNotes))  errors.push_back(TR(L"Failed to save notes."));
+        if (p.memChanged    && !vmm.SetMemoryConfig(vmGuid, p.newMem))     errors.push_back(TR(L"Failed to save memory settings."));
+        if (p.cpuChanged    && !vmm.SetProcessorConfig(vmGuid, p.newCpu))  errors.push_back(TR(L"Failed to save processor settings."));
         if (p.fwChanged     && !vmm.SetSecureBoot(vmGuid, p.newSecureBoot, p.newSecureBootTemplateId))
-            errors.push_back(L"Failed to update firmware settings.");
+            errors.push_back(TR(L"Failed to update firmware settings."));
         if (p.bootChanged)
         {
             bool bootOk;
@@ -3337,129 +3339,129 @@ namespace winrt::hyprv_app::implementation
             {
                 bootOk = vmm.SetBootOrder(vmGuid, p.newBootOrder);
             }
-            if (!bootOk) errors.push_back(L"Failed to update boot order.");
+            if (!bootOk) errors.push_back(TR(L"Failed to update boot order."));
         }
         if (p.checkpointChanged &&
             !vmm.SetCheckpointConfig(vmGuid, p.newCheckpointType,
                                      p.newAutoCheckpoints, p.newCheckpointLocation))
-            errors.push_back(L"Failed to update checkpoint settings.");
+            errors.push_back(TR(L"Failed to update checkpoint settings."));
         if (p.swapChanged &&
             !vmm.SetSmartPagingFileLocation(vmGuid, p.newSwapFileLocation))
-            errors.push_back(L"Failed to update the smart paging file location.");
+            errors.push_back(TR(L"Failed to update the smart paging file location."));
         for (auto const& cc : p.comChanges)
         {
             if (!vmm.SetSerialPortConnection(vmGuid, cc.ref, cc.path))
-                errors.push_back(L"Failed to update a COM port.");
+                errors.push_back(TR(L"Failed to update a COM port."));
         }
         if (p.debuggerChanged)
             hyprv::app::settings::Settings::Instance().SetVmDebugger(
                 vmGuid, p.newDebuggerExe, p.newDebuggerArgs);
         if (p.autoChanged   && !vmm.SetAutomaticActions(vmGuid, p.newAutoStart,
                                                         p.newAutoStop, p.newAutoStartDelay))
-            errors.push_back(L"Failed to update automatic actions.");
+            errors.push_back(TR(L"Failed to update automatic actions."));
         if (p.tpmChanged    && !vmm.SetVmTpm(vmGuid, p.newTpm))
-            errors.push_back(L"Failed to update the virtual TPM.");
+            errors.push_back(TR(L"Failed to update the virtual TPM."));
         if (p.encryptStateChanged && !vmm.SetVmStateEncryption(vmGuid, p.newEncryptState))
-            errors.push_back(L"Failed to update state encryption.");
+            errors.push_back(TR(L"Failed to update state encryption."));
         // After TPM/encryption so an enable (which forces both on) is the final
         // word and isn't undone by a same-Save TPM/encryption toggle.
         if (p.shieldedChanged && !vmm.SetVmShielded(vmGuid, p.newShielded))
-            errors.push_back(L"Failed to update VM shielding.");
+            errors.push_back(TR(L"Failed to update VM shielding."));
         for (auto const& dc : p.dvdChanges)
         {
             if (!vmm.SetDvdMedia(vmGuid, dc.driveRef, dc.mediaRef, dc.newPath))
-                errors.push_back(L"Failed to update a DVD drive.");
+                errors.push_back(TR(L"Failed to update a DVD drive."));
         }
         for (auto const& [driveRef, mediaRef] : p.dvdDriveRemoves)
         {
             if (!vmm.RemoveDvdDrive(vmGuid, driveRef, mediaRef))
-                errors.push_back(L"Failed to remove a DVD drive.");
+                errors.push_back(TR(L"Failed to remove a DVD drive."));
         }
         for (auto const& da : p.dvdDriveAdds)
         {
             if (!vmm.AddDvdDrive(vmGuid, da.ctrlRef, da.slot))
-                errors.push_back(L"Failed to add a DVD drive.");
+                errors.push_back(TR(L"Failed to add a DVD drive."));
         }
         for (auto const& [vhdRef, driveRef] : p.hddDetaches)
         {
             if (!vmm.DetachVhd(vmGuid, vhdRef, driveRef))
-                errors.push_back(L"Failed to detach a hard disk.");
+                errors.push_back(TR(L"Failed to detach a hard disk."));
         }
         for (auto const& a : p.hddAttaches)
         {
             if (!vmm.AttachVhd(vmGuid, a.path, a.ctrlRef, a.slot))
-                errors.push_back(L"Failed to attach a hard disk.");
+                errors.push_back(TR(L"Failed to attach a hard disk."));
         }
         for (auto const& c : p.hddCreates)
         {
             if (!vmm.CreateAndAttachVhd(vmGuid, c.path, c.sizeBytes, c.dynamic,
                                         c.ctrlRef, c.slot))
-                errors.push_back(L"Failed to create a hard disk.");
+                errors.push_back(TR(L"Failed to create a hard disk."));
         }
         for (auto const& q : p.diskQosChanges)
         {
             if (!vmm.SetDiskQos(vmGuid, q.vhdRef, q.minIops, q.maxIops))
-                errors.push_back(L"Failed to update hard-disk QoS (IOPS).");
+                errors.push_back(TR(L"Failed to update hard-disk QoS (IOPS)."));
         }
         for (auto const& pa : p.physAttaches)
         {
             if (!vmm.AttachPhysicalDisk(vmGuid, pa.devicePath, pa.ctrlRef, pa.slot))
-                errors.push_back(L"Failed to attach a physical disk.");
+                errors.push_back(TR(L"Failed to attach a physical disk."));
         }
         for (auto const& [cls, want] : p.intChanges)
         {
             if (!vmm.SetIntegrationServiceEnabled(vmGuid, cls, want))
-                errors.push_back(L"Failed to update an integration service.");
+                errors.push_back(TR(L"Failed to update an integration service."));
         }
         for (auto const& [nicGuid, sw] : p.nicSwitchChanges)
         {
             if (!vmm.SetNetworkAdapterSwitch(vmGuid, nicGuid, sw))
-                errors.push_back(L"Failed to update a network adapter.");
+                errors.push_back(TR(L"Failed to update a network adapter."));
         }
         for (auto const& mc : p.nicMacChanges)
         {
             if (!vmm.SetNetworkAdapterMac(vmGuid, mc.nicGuid, mc.dynamic, mc.staticMac))
-                errors.push_back(L"Failed to update a network adapter MAC address.");
+                errors.push_back(TR(L"Failed to update a network adapter MAC address."));
         }
         for (auto const& vc : p.nicVlanChanges)
         {
             if (!vmm.SetNetworkAdapterVlan(vmGuid, vc.nicGuid, vc.cfg))
-                errors.push_back(L"Failed to update a network adapter VLAN.");
+                errors.push_back(TR(L"Failed to update a network adapter VLAN."));
         }
         for (auto const& ac : p.nicAdvChanges)
         {
             if (!vmm.SetNetworkAdapterAdvanced(vmGuid, ac.nicGuid, ac.features))
-                errors.push_back(L"Failed to update network adapter advanced features.");
+                errors.push_back(TR(L"Failed to update network adapter advanced features."));
         }
         for (auto const& bc : p.nicBwChanges)
         {
             if (!vmm.SetNetworkAdapterBandwidth(vmGuid, bc.nicGuid, bc.maxBps, bc.minBps))
-                errors.push_back(L"Failed to update network adapter bandwidth.");
+                errors.push_back(TR(L"Failed to update network adapter bandwidth."));
         }
         for (auto const& [nicGuid, on] : p.nicProtectedChanges)
         {
             if (!vmm.SetNetworkAdapterProtectedNetwork(vmGuid, nicGuid, on))
-                errors.push_back(L"Failed to update network adapter protected-network setting.");
+                errors.push_back(TR(L"Failed to update network adapter protected-network setting."));
         }
         for (auto const& [nicGuid, on] : p.nicDeviceNamingChanges)
         {
             if (!vmm.SetNetworkAdapterDeviceNaming(vmGuid, nicGuid, on))
-                errors.push_back(L"Failed to update network adapter device naming.");
+                errors.push_back(TR(L"Failed to update network adapter device naming."));
         }
         for (auto const& oc : p.nicOffloadChanges)
         {
             if (!vmm.SetNetworkAdapterOffload(vmGuid, oc.nicGuid, oc.features))
-                errors.push_back(L"Failed to update network adapter hardware acceleration.");
+                errors.push_back(TR(L"Failed to update network adapter hardware acceleration."));
         }
         for (auto const& nicGuid : p.nicRemoves)
         {
             if (!vmm.RemoveNetworkAdapter(vmGuid, nicGuid))
-                errors.push_back(L"Failed to remove a network adapter.");
+                errors.push_back(TR(L"Failed to remove a network adapter."));
         }
         for (auto const& sw : p.nicAdds)
         {
             if (!vmm.AddNetworkAdapter(vmGuid, sw))
-                errors.push_back(L"Failed to add a network adapter.");
+                errors.push_back(TR(L"Failed to add a network adapter."));
         }
         // RDP options — pure Settings write, no WMI involvement (and so
         // no apartment-bound proxy to worry about). Either install the
@@ -3503,8 +3505,8 @@ namespace winrt::hyprv_app::implementation
                 LoadFromVm(*fresh);
                 ApplyStateGating();
             }
-            std::wstring msg = L"Some changes could not be applied (the others were saved; "
-                               L"this window now shows the VM's current settings):";
+            std::wstring msg = TR(L"Some changes could not be applied (the others were saved; "
+                               L"this window now shows the VM's current settings):");
             for (auto const& e : errors) msg += L"\n\x2022 " + e;
             ShowError(msg);
             args.Cancel(true);

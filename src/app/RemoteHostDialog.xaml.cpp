@@ -8,6 +8,7 @@
 
 #include <cmath>
 #include <string>
+#include "i18n/I18n.h"
 
 using namespace winrt;
 using namespace winrt::Microsoft::UI::Xaml;
@@ -46,6 +47,7 @@ namespace winrt::hyprv_app::implementation
     RemoteHostDialog::RemoteHostDialog()
     {
         InitializeComponent();
+        hyprv::i18n::TranslateTree(*this);   // HyprV Hardnd: French UI
         this->PrimaryButtonClick({ this, &RemoteHostDialog::OnPrimaryButtonClick });
         // Seed the RDP-options expander with the app-wide defaults. An edit
         // overrides this with the host's saved options in InitializeForEdit.
@@ -68,14 +70,14 @@ namespace winrt::hyprv_app::implementation
         if (auto b = domainBox())  b.Text(winrt::hstring{ h.domain });
         if (auto b = portBox())    b.Value(static_cast<double>(h.port ? h.port : 3389));
         LoadRdpControls(h.rdp);
-        Title(box_value(winrt::hstring{ L"Edit remote host" }));
+        Title(box_value(winrt::hstring{ TR(L"Edit remote host") }));
     }
 
     void RemoteHostDialog::ShowError(std::wstring const& message)
     {
         if (auto bar = errorBar())
         {
-            bar.Title(L"Can't save the host");
+            bar.Title(TR(L"Can't save the host"));
             bar.Message(winrt::hstring{ message });
             bar.IsOpen(true);
         }
@@ -97,7 +99,7 @@ namespace winrt::hyprv_app::implementation
 
         if (address.empty())
         {
-            ShowError(L"Enter the computer name or IP address to connect to.");
+            ShowError(TR(L"Enter the computer name or IP address to connect to."));
             args.Cancel(true);
             return;
         }
@@ -108,7 +110,7 @@ namespace winrt::hyprv_app::implementation
         {
             if (settings.FindRemoteHost(address))
             {
-                ShowError(L"A saved host with that address already exists.");
+                ShowError(TR(L"A saved host with that address already exists."));
                 args.Cancel(true);
                 return;
             }

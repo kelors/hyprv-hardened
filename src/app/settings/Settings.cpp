@@ -195,6 +195,23 @@ namespace hyprv::app::settings
         MarkDirty();
     }
 
+    int Settings::Language() const
+    {
+        std::lock_guard<std::mutex> lk(m_lock);
+        return m_general.language;
+    }
+
+    void Settings::SetLanguage(int lang)
+    {
+        if (lang < 0 || lang > 2) lang = 0;
+        {
+            std::lock_guard<std::mutex> lk(m_lock);
+            if (m_general.language == lang) return;
+            m_general.language = lang;
+        }
+        MarkDirty();
+    }
+
     int Settings::CloseAction() const
     {
         std::lock_guard<std::mutex> lk(m_lock);
@@ -944,6 +961,11 @@ namespace hyprv::app::settings
             if (gen.HasKey(L"checkForUpdates"))
                 m_general.checkForUpdates =
                     gen.GetNamedBoolean(L"checkForUpdates", m_general.checkForUpdates);
+            if (gen.HasKey(L"language"))
+            {
+                std::wstring lg{ gen.GetNamedString(L"language", L"auto") };
+                m_general.language = (lg == L"en") ? 1 : (lg == L"fr") ? 2 : 0;
+            }
             if (gen.HasKey(L"closeAction"))
             {
                 std::wstring ca{ gen.GetNamedString(L"closeAction", L"ask") };
@@ -1226,6 +1248,8 @@ namespace hyprv::app::settings
         out += L",\n    \"checkForUpdates\": ";
         out += m_general.checkForUpdates ? L"true" : L"false";
         out += L",\n    \"skippedUpdateTag\": " + esc(m_general.skippedUpdateTag);
+        out += L",\n    \"language\": " + esc(m_general.language == 1 ? L"en"
+                                       : m_general.language == 2 ? L"fr" : L"auto");
         out += L",\n    \"closeAction\": " + esc(m_general.closeAction == 1 ? L"quit"
                                          : m_general.closeAction == 2 ? L"tray" : L"ask");
         out += L"\n  },\n";

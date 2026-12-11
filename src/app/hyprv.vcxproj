@@ -261,6 +261,9 @@
     <ClCompile Include="settings\Settings.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
+    <ClCompile Include="i18n\I18n.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
     <ClCompile Include="ui\UpdateFlow.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
@@ -275,6 +278,8 @@
     <ClInclude Include="ui\VmTileFactory.h" />
     <ClInclude Include="ui\ConfirmDialog.h" />
     <ClInclude Include="ui\UpdateFlow.h" />
+    <ClInclude Include="i18n\I18n.h" />
+    <None Include="i18n\fr.inc" />
     <ClInclude Include="ui\PopupBackdrop.h" />
     <ClInclude Include="ui\WindowManager.h" />
     <ClInclude Include="wmi\WmiObject.h" />

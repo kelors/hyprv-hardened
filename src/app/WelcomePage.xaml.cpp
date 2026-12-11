@@ -24,6 +24,8 @@
 #include <algorithm>
 #include <chrono>
 #include <unordered_map>
+#include <memory>
+#include "i18n/I18n.h"
 
 extern void HyprvAppLog(const wchar_t* fmt, ...);
 
@@ -51,20 +53,20 @@ namespace
         using S = hyprv::app::vm::VmState;
         switch (s)
         {
-            case S::Running:    return L"Running";
-            case S::Off:        return L"Off";
-            case S::Stopping:   return L"Stopping";
-            case S::Saved:      return L"Saved";
-            case S::Paused:     return L"Paused";
-            case S::Starting:   return L"Starting";
-            case S::Reset:      return L"Resetting";
-            case S::Saving:     return L"Saving";
-            case S::Pausing:    return L"Pausing";
-            case S::Resuming:   return L"Resuming";
-            case S::FastSaving: return L"Saving (fast)";
-            case S::FastSaved:  return L"Saved (fast)";
-            case S::Hibernated: return L"Hibernated";
-            default:            return L"Unknown";
+            case S::Running:    return TR(L"Running");
+            case S::Off:        return TR(L"Off");
+            case S::Stopping:   return TR(L"Stopping");
+            case S::Saved:      return TR(L"Saved");
+            case S::Paused:     return TR(L"Paused");
+            case S::Starting:   return TR(L"Starting");
+            case S::Reset:      return TR(L"Resetting");
+            case S::Saving:     return TR(L"Saving");
+            case S::Pausing:    return TR(L"Pausing");
+            case S::Resuming:   return TR(L"Resuming");
+            case S::FastSaving: return TR(L"Saving (fast)");
+            case S::FastSaved:  return TR(L"Saved (fast)");
+            case S::Hibernated: return TR(L"Hibernated");
+            default:            return TR(L"Unknown");
         }
     }
 
@@ -122,7 +124,7 @@ namespace
         row.Children().Append(dot);
 
         Controls::TextBlock name;
-        auto displayName = vm.elementName.empty() ? std::wstring{ L"<no name>" }
+        auto displayName = vm.elementName.empty() ? std::wstring{ TR(L"<no name>") }
                                                   : vm.elementName;
         name.Text(winrt::hstring{ displayName });
         name.FontSize(12);
@@ -422,7 +424,7 @@ namespace
             row.Children().Append(tb);
         };
 
-        auto displayName = vm.elementName.empty() ? std::wstring{ L"<no name>" }
+        auto displayName = vm.elementName.empty() ? std::wstring{ TR(L"<no name>") }
                                                   : vm.elementName;
         addText(1, displayName);
         // statusText wins over the stable state label (matches rail/flyout
@@ -532,6 +534,17 @@ namespace winrt::hyprv_app::implementation
     WelcomePage::WelcomePage()
     {
         HyprvAppLog(L"[welcome] ctor");
+        // HyprV Hardnd: translate the static XAML text once it exists.
+        // Once only: later passes could rename a VM whose name happens to
+        // match an English UI word.
+        auto translated = std::make_shared<bool>(false);
+        this->Loaded([translated](winrt::Windows::Foundation::IInspectable const& sender,
+                                  winrt::Microsoft::UI::Xaml::RoutedEventArgs const&)
+        {
+            if (*translated) return;
+            *translated = true;
+            hyprv::i18n::TranslateTree(sender);
+        });
         // Re-apply selection brushes when the resolved theme changes —
         // ApplyRowSelection does a one-shot lookup of the selected-row
         // background, which would otherwise stay frozen at the theme
@@ -1260,8 +1273,8 @@ namespace winrt::hyprv_app::implementation
             if (polled && !hasRows)
             {
                 hint.Text(filter.empty()
-                    ? winrt::hstring{ L"No virtual machines on this PC yet. Use New VM to create one." }
-                    : winrt::hstring{ L"No VMs match your filter." });
+                    ? winrt::hstring{ TR(L"No virtual machines on this PC yet. Use New VM to create one.") }
+                    : winrt::hstring{ TR(L"No VMs match your filter.") });
                 hint.Visibility(Vis::Visible);
             }
             else hint.Visibility(Vis::Collapsed);

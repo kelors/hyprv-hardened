@@ -23,6 +23,7 @@
 #include <optional>
 #include <string>
 #include <vector>
+#include "i18n/I18n.h"
 
 extern void HyprvAppLog(const wchar_t* fmt, ...);
 
@@ -99,7 +100,7 @@ namespace
             return std::nullopt;
         COMDLG_FILTERSPEC filters[] = {
             { label,              pattern },
-            { L"All files (*.*)", L"*.*"  },
+            { TR(L"All files (*.*)"), L"*.*"  },
         };
         dlg->SetFileTypes(ARRAYSIZE(filters), filters);
         dlg->SetTitle(title);
@@ -120,11 +121,11 @@ namespace
         if (FAILED(dlg.CoCreateInstance(CLSID_FileSaveDialog, nullptr, CLSCTX_INPROC_SERVER)))
             return std::nullopt;
         COMDLG_FILTERSPEC filters[] = {
-            { L"Virtual hard disk (*.vhdx)", L"*.vhdx" },
+            { TR(L"Virtual hard disk (*.vhdx)"), L"*.vhdx" },
         };
         dlg->SetFileTypes(ARRAYSIZE(filters), filters);
         dlg->SetDefaultExtension(L"vhdx");
-        dlg->SetTitle(L"Create a virtual hard disk");
+        dlg->SetTitle(TR(L"Create a virtual hard disk"));
         if (!suggestedName.empty())
             dlg->SetFileName(suggestedName.c_str());
         if (FAILED(dlg->Show(GetActiveWindow()))) return std::nullopt;
@@ -174,6 +175,7 @@ namespace winrt::hyprv_app::implementation
         // called explicitly so the named elements are loaded before
         // PopulateDefaults touches them.
         InitializeComponent();
+        hyprv::i18n::TranslateTree(*this);   // HyprV Hardnd: French UI
         this->PrimaryButtonClick({ this, &NewVmDialog::OnPrimaryButtonClick });
         PopulateDefaults();
     }
@@ -241,7 +243,7 @@ namespace winrt::hyprv_app::implementation
     void NewVmDialog::OnBrowseVmLocation(Windows::Foundation::IInspectable const&,
                                          Microsoft::UI::Xaml::RoutedEventArgs const&)
     {
-        if (auto p = PickFolder(L"Choose where to store the virtual machine"))
+        if (auto p = PickFolder(TR(L"Choose where to store the virtual machine")))
             if (auto box = vmLocationBox()) box.Text(winrt::hstring{ *p });
     }
 
@@ -272,7 +274,7 @@ namespace winrt::hyprv_app::implementation
     {
         if (auto bar = errorBar())
         {
-            bar.Title(L"Can't create the VM");
+            bar.Title(TR(L"Can't create the VM"));
             bar.Message(winrt::hstring{ message });
             bar.IsOpen(true);
         }
@@ -340,16 +342,16 @@ namespace winrt::hyprv_app::implementation
     void NewVmDialog::OnBrowseExistingDisk(Windows::Foundation::IInspectable const&,
                                            Microsoft::UI::Xaml::RoutedEventArgs const&)
     {
-        if (auto p = PickOpenFile(L"Select a virtual hard disk",
-                                  L"Virtual hard disk (*.vhdx;*.vhd)", L"*.vhdx;*.vhd"))
+        if (auto p = PickOpenFile(TR(L"Select a virtual hard disk"),
+                                  TR(L"Virtual hard disk (*.vhdx;*.vhd)"), L"*.vhdx;*.vhd"))
             if (auto box = existingDiskBox()) box.Text(winrt::hstring{ *p });
     }
 
     void NewVmDialog::OnBrowseIso(Windows::Foundation::IInspectable const&,
                                   Microsoft::UI::Xaml::RoutedEventArgs const&)
     {
-        if (auto p = PickOpenFile(L"Select a disc image",
-                                  L"Disc image (*.iso)", L"*.iso"))
+        if (auto p = PickOpenFile(TR(L"Select a disc image"),
+                                  TR(L"Disc image (*.iso)"), L"*.iso"))
             if (auto box = isoBox()) box.Text(winrt::hstring{ *p });
     }
 
@@ -408,11 +410,11 @@ namespace winrt::hyprv_app::implementation
         // ---- Validate. ----
         std::wstring err;
         if (cfg.enableTpm && generation != 2)
-            err = L"A virtual TPM requires a Generation 2 virtual machine.";
+            err = TR(L"A virtual TPM requires a Generation 2 virtual machine.");
         if (name.empty())
-            err = L"Enter a name for the virtual machine.";
+            err = TR(L"Enter a name for the virtual machine.");
         else if (CheckBoxOn(customLocationCheck()) && vmStoragePath.empty())
-            err = L"Choose a folder for the virtual machine, or uncheck \"store in a different location\".";
+            err = TR(L"Choose a folder for the virtual machine, or uncheck \"store in a different location\".");
 
         if (err.empty())
         {
@@ -427,10 +429,10 @@ namespace winrt::hyprv_app::implementation
                                                : std::wstring{};
                 if (p.empty()) p = JoinVhdPath(m_defaultVhdDir, name);
                 cfg.vhdPath = p;
-                if (gb == 0)        err = L"Enter a maximum size for the new virtual hard disk.";
-                else if (p.empty()) err = L"Choose a location for the new virtual hard disk.";
+                if (gb == 0)        err = TR(L"Enter a maximum size for the new virtual hard disk.");
+                else if (p.empty()) err = TR(L"Choose a location for the new virtual hard disk.");
                 else if (FileExists(p))
-                    err = L"A file already exists at the chosen disk location. Pick another name.";
+                    err = TR(L"A file already exists at the chosen disk location. Pick another name.");
             }
             else if (diskMode == 1)   // use existing
             {
@@ -438,8 +440,8 @@ namespace winrt::hyprv_app::implementation
                 std::wstring p = existingDiskBox() ? Trim(std::wstring{ existingDiskBox().Text() })
                                                    : std::wstring{};
                 cfg.vhdPath = p;
-                if (p.empty())            err = L"Select an existing virtual hard disk.";
-                else if (!FileExists(p))  err = L"The selected virtual hard disk wasn't found.";
+                if (p.empty())            err = TR(L"Select an existing virtual hard disk.");
+                else if (!FileExists(p))  err = TR(L"The selected virtual hard disk wasn't found.");
             }
             else
             {
@@ -448,7 +450,7 @@ namespace winrt::hyprv_app::implementation
         }
 
         if (err.empty() && !isoPath.empty() && !FileExists(isoPath))
-            err = L"The selected ISO image wasn't found.";
+            err = TR(L"The selected ISO image wasn't found.");
 
         if (!err.empty())
         {
@@ -478,7 +480,7 @@ namespace winrt::hyprv_app::implementation
 
         if (guid.empty())
         {
-            ShowError(L"Couldn't create the virtual machine. See the log for details.");
+            ShowError(TR(L"Couldn't create the virtual machine. See the log for details."));
             args.Cancel(true);
             deferral.Complete();
             co_return;

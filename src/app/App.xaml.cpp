@@ -4,6 +4,7 @@
 
 #include "vm/VMManager.h"
 #include "settings/Settings.h"
+#include "i18n/I18n.h"
 #include "ui/WindowManager.h"
 #include "wmi/WmiScope.h"
 
@@ -259,6 +260,9 @@ namespace winrt::hyprv_app::implementation
         // via Settings::FilePath(), so anything that wants to log later
         // (including VMManager construction) needs Settings online first.
         hyprv::app::settings::Settings::Instance();
+        // HyprV Hardnd: interface language (auto / English / French), fixed
+        // for this run — changing it in Settings asks for a restart.
+        hyprv::i18n::SetPreference(hyprv::app::settings::Settings::Instance().Language());
 
         // Kick the WMI poll thread BEFORE constructing MainWindow. VMManager's
         // ctor spawns the polling thread which immediately queries Hyper-V for

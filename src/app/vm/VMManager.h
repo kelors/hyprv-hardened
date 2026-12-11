@@ -29,6 +29,7 @@
 #include <condition_variable>
 #include <functional>
 #include <memory>
+#include <map>
 #include <mutex>
 #include <thread>
 #include <unordered_map>
@@ -852,6 +853,31 @@ namespace hyprv::app::vm
         // safety cap; the typical wait is one poll cycle.
         void KickPollAndWait(int timeoutMs = 2000);
 
+        // hyprv-hardened: Hyper-V jobs still running in the background (handed
+        // off by WaitForJob after ~8 s on the UI thread), for a progress
+        // indicator. Updated by the watcher thread; percent > 100 removes it.
+        struct BackgroundJob
+        {
+            std::wstring caption;
+            uint16_t     percent = 0;
+        };
+        std::vector<BackgroundJob> GetBackgroundJobs() const
+        {
+            std::lock_guard<std::mutex> lk(m_lock);
+            std::vector<BackgroundJob> v;
+            for (auto const& [path, job] : m_bgJobs) v.push_back(job);
+            return v;
+        }
+        void UpdateBackgroundJob(std::wstring const& path, std::wstring const& caption, uint16_t percent)
+        {
+            {
+                std::lock_guard<std::mutex> lk(m_lock);
+                if (percent > 100) m_bgJobs.erase(path);
+                else m_bgJobs[path] = BackgroundJob{ caption, percent };
+            }
+            NotifyChanged();
+        }
+
         // Hardening: surface a failure of a Hyper-V job that was handed to a
         // background watcher (see WaitForJob in VMManager.cpp).
         void ReportBackgroundJobFailure(std::wstring const& message)
@@ -985,6 +1011,7 @@ namespace hyprv::app::vm
         std::wstring  m_connectDetail;   // raw WMI error text (Other case + logs)
 
         mutable std::mutex             m_lock;
+        std::map<std::wstring, BackgroundJob> m_bgJobs;   // guarded by m_lock
         std::vector<VirtualMachine>    m_vms;
         // Multicast subscriber lists (one entry per open window). Guarded by
         // m_lock; snapshotted under the lock before firing (NotifyChanged/Error)

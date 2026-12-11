@@ -2400,6 +2400,23 @@ namespace winrt::hyprv_app::implementation
 
     void MainWindow::OnVmManagerChanged()
     {
+        // hyprv-hardened: background Hyper-V job indicator in the title bar.
+        {
+            auto jobs = hyprv::app::vm::VMManager::Instance().GetBackgroundJobs();
+            if (auto panel = bgJobPanel())
+            {
+                if (jobs.empty())
+                    panel.Visibility(Microsoft::UI::Xaml::Visibility::Collapsed);
+                else
+                {
+                    std::wstring t = jobs.front().caption + L" \x2014 " +
+                                     std::to_wstring(jobs.front().percent) + L"%";
+                    if (jobs.size() > 1) t += L" (+" + std::to_wstring(jobs.size() - 1) + L")";
+                    if (auto tb = bgJobText()) tb.Text(winrt::hstring{ t });
+                    panel.Visibility(Microsoft::UI::Xaml::Visibility::Visible);
+                }
+            }
+        }
         RenderRail(hvVmList(), get_weak());
         SyncRailSelectionToActive();
         UpdateInfoFlyoutContent();

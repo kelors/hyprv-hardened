@@ -46,7 +46,8 @@ les bugs trouvés lors d'une relecture complète du code. Le détail est dans le
 2. *(Recommandé)* Vérifie l'empreinte avec le fichier `SHA256SUMS.txt` de la release :
    `Get-FileHash .\hyprv-hardened-x64.zip`
 3. Clic droit sur le zip → **Propriétés** → coche **Débloquer** → OK, puis décompresse-le.
-4. Lance `hyprv.exe` et accepte la demande de droits administrateur (UAC).
+4. Lance `hyprv.exe`. Si ton compte n'est pas dans le groupe « Administrateurs Hyper-V »,
+   hyprv demande les droits administrateur (UAC).
 
 ### À savoir avant de l'utiliser
 
@@ -56,8 +57,12 @@ les bugs trouvés lors d'une relecture complète du code. Le détail est dans le
   testé de façon exhaustive. **Teste-le d'abord sur des VM sans importance.**
 - **Non signé :** Windows SmartScreen peut afficher « Windows a protégé votre ordinateur » ou
   « Éditeur inconnu ». Vérifie l'empreinte SHA-256 avant de l'exécuter.
-- **Droits administrateur :** hyprv demande l'UAC à chaque lancement, car l'API Hyper-V
-  (WMI) ne répond qu'aux administrateurs et aux membres de « Administrateurs Hyper-V ».
+- **Droits administrateur :** l'API Hyper-V (WMI) ne répond qu'aux administrateurs et aux
+  membres du groupe « Administrateurs Hyper-V ». **Recommandé :** ajoute ton compte à ce
+  groupe (PowerShell admin : `Add-LocalGroupMember -SID "S-1-5-32-578" -Member $env:USERNAME`,
+  puis déconnexion/reconnexion) : hyprv tourne alors sans UAC, ce qui est plus sûr. Sinon il
+  demande l'UAC au lancement ; dans ce cas, place son dossier dans un emplacement que seuls
+  les administrateurs peuvent modifier (ex. `C:\Program Files\hyprv-hardened`).
 - **Prérequis :** Windows 11 x64 (comme le projet d'origine), Hyper-V activé pour les VM (les hôtes
   Bureau à distance fonctionnent sans).
 - Fourni « TEL QUEL », sans garantie (licence MIT).
@@ -89,7 +94,8 @@ during a full review of the code. See the [CHANGELOG](CHANGELOG.md) for details.
 2. *(Recommended)* Check its hash against the release's `SHA256SUMS.txt`:
    `Get-FileHash .\hyprv-hardened-x64.zip`
 3. Right-click the zip → **Properties** → tick **Unblock** → OK, then extract it.
-4. Run `hyprv.exe` and accept the administrator (UAC) prompt.
+4. Run `hyprv.exe`. If your account isn't in "Hyper-V Administrators", hyprv asks for
+   administrator rights (UAC).
 
 ### Before you use it
 
@@ -99,8 +105,12 @@ during a full review of the code. See the [CHANGELOG](CHANGELOG.md) for details.
   **Try it on unimportant VMs first.**
 - **Unsigned:** Windows SmartScreen may warn ("Windows protected your PC" / "Unknown
   publisher"). Check the SHA-256 hash before running it.
-- **Administrator rights:** hyprv asks for UAC at every launch, because Hyper-V's WMI API only
-  answers administrators and members of "Hyper-V Administrators".
+- **Administrator rights:** Hyper-V's WMI API only answers administrators and members of
+  "Hyper-V Administrators". **Recommended:** add your account to that group (elevated
+  PowerShell: `Add-LocalGroupMember -SID "S-1-5-32-578" -Member $env:USERNAME`, then sign out
+  and back in): hyprv then runs without UAC, which is safer. Otherwise it asks for UAC at launch;
+  in that case keep its folder somewhere only administrators can modify (e.g.
+  `C:\Program Files\hyprv-hardened`).
 - **Requirements:** Windows 11 x64 (same as upstream), Hyper-V enabled for VMs (Remote Desktop
   hosts work without it).
 - Provided "AS IS", without warranty (MIT license).

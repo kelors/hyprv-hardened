@@ -2697,20 +2697,39 @@ namespace hyprv::app::vm
             std::thread([jobPath]
             {
                 HRESULT comHr = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+                auto& vmm = VMManager::Instance();
                 try
                 {
                     hyprv::wmi::WmiScope bgScope(L"root\\virtualization\\v2");
-                    auto bgJob = bgScope.GetByPath(jobPath.c_str());
-                    if (bgJob)
+                    std::wstring caption;
+                    bool finished = false, ok = false;
+                    std::wstring desc;
+                    for (int i = 0; i < 36000 && !finished; ++i)   // up to 1 h, 100 ms steps
                     {
-                        auto [ok, desc] = WaitForJob(bgScope, bgJob, true);
-                        if (!ok)
-                            VMManager::Instance().ReportBackgroundJobFailure(
-                                desc.empty() ? std::wstring(L"A Hyper-V operation failed after it was started.")
-                                             : desc);
+                        auto j = bgScope.GetByPath(jobPath.c_str());
+                        if (!j) break;
+                        if (caption.empty())
+                            caption = j.GetString(L"Caption").value_or(std::wstring{ L"Hyper-V operation" });
+                        auto st = j.GetUInt16(L"JobState").value_or(0);
+                        if (st >= 7 && st != 11)
+                        {
+                            finished = true;
+                            ok   = (st == 7 && j.GetUInt16(L"ErrorCode").value_or(0) == 0);
+                            desc = j.GetString(L"ErrorDescription").value_or(std::wstring{});
+                            break;
+                        }
+                        if (i % 10 == 0)   // progress once per second
+                            vmm.UpdateBackgroundJob(jobPath, caption,
+                                (std::min<uint16_t>)(j.GetUInt16(L"PercentComplete").value_or(0), 100));
+                        Sleep(100);
                     }
+                    if (finished && !ok)
+                        vmm.ReportBackgroundJobFailure(
+                            desc.empty() ? std::wstring(L"A Hyper-V operation failed after it was started.")
+                                         : desc);
                 }
                 catch (...) {}
+                vmm.UpdateBackgroundJob(jobPath, std::wstring{}, 0xFFFF);   // remove
                 if (SUCCEEDED(comHr)) CoUninitialize();
             }).detach();
             HyprvAppLog(L"[vmm] WaitForJob: still running after 8 s, watching in background: %s",

@@ -298,6 +298,18 @@
                     <!-- Drag region — grab here to move the window. -->
                     <Grid Grid.Column="0" x:Name="dragRegion" Background="Transparent" />
 
+                    <!-- hyprv-hardened: Hyper-V operations still running in the
+                         background (e.g. creating a large fixed-size disk). -->
+                    <StackPanel Grid.Column="0" x:Name="bgJobPanel"
+                                Orientation="Horizontal" Spacing="6"
+                                HorizontalAlignment="Right" VerticalAlignment="Center"
+                                Margin="0,0,12,0" IsHitTestVisible="False"
+                                Visibility="Collapsed">
+                        <ProgressRing Width="14" Height="14" IsActive="True" />
+                        <TextBlock x:Name="bgJobText" FontSize="12" VerticalAlignment="Center"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    </StackPanel>
+
                     <!-- Debugger launch — hidden unless the global feature
                          toggle is on; enabled when the active VM tab has
                          debugger arguments configured. UpdateDebuggerButton

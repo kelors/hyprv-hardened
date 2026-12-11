@@ -141,7 +141,16 @@ try {
             $child = Join-Path $vhdDir ($base + $ext)
             $i = 1
             while (Test-Path -LiteralPath $child) { $child = Join-Path $vhdDir ($base + "-$i" + $ext); $i++ }
-            New-VHD -Path $child -ParentPath $hd.Path -Differencing | Out-Null
+            $parent = $hd.Path
+            if ($parent -match '\.avhdx?$') {
+                # Hyper-V won't accept a checkpoint file (.avhdx) as a parent:
+                # give it a .vhdx name through a hard link (same file, same drive).
+                $link = Join-Path $vhdDir ($base + '-base' + $ext)
+                try { New-Item -ItemType HardLink -Path $link -Target $parent | Out-Null }
+                catch { throw 'LINKED_NEEDS_SAME_DRIVE' }
+                $parent = $link
+            }
+            New-VHD -Path $child -ParentPath $parent -Differencing | Out-Null
             if ($hd.ControllerType -eq 'SCSI') {
                 while (@(Get-VMScsiController -VM $clone).Count -le $hd.ControllerNumber) { Add-VMScsiController -VM $clone }
             }

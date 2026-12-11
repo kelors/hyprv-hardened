@@ -109,8 +109,16 @@ jobs:
 
           Write-Host "T5 linked clone of the current state (creates a base checkpoint on the source)"
           $before = @(Get-VMSnapshot -VM $src).Count
-          $r = Clone @{ sourceId = "$($src.Id)"; name = "c-linked2"; linked = $true; includeSnapshots = $false; newMacs = $true; destination = ""; start = $false }
+          # Source already has a checkpoint -> parent is an .avhdx -> hard link, same drive only.
+          $r = Clone @{ sourceId = "$($src.Id)"; name = "c-linked-other-drive"; linked = $true; includeSnapshots = $false; newMacs = $true; destination = ""; start = $false }
+          if ((Split-Path -Qualifier (Get-VMHost).VirtualHardDiskPath) -ne (Split-Path -Qualifier $root)) {
+            Check ($r.err -like '*LINKED_NEEDS_SAME_DRIVE*') "T5 other drive refused with a clear code"
+            Check (-not (Get-VM -Name "c-linked-other-drive" -ErrorAction SilentlyContinue)) "T5 nothing left behind"
+            Check (@(Get-VMSnapshot -VM $src).Count -eq $before) "T5 base checkpoint rolled back"
+          }
+          $r = Clone @{ sourceId = "$($src.Id)"; name = "c-linked2"; linked = $true; includeSnapshots = $false; newMacs = $true; destination = "$root\dest"; start = $true }
           Check $r.ok "T5 succeeded ($($r.err))"
+          Check ((Get-VM -Name "c-linked2").State -eq 'Running') "T5 linked clone of an .avhdx state starts"
           Check (@(Get-VMSnapshot -VM $src).Count -eq ($before + 1)) "T5 base checkpoint created"
           Check ((Get-VMSnapshot -VM $src | Where-Object Name -like 'Linked clone base - c-linked2')) "T5 base checkpoint named"
 

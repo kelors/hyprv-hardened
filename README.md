@@ -16,9 +16,9 @@ a modern tabbed Hyper-V Manager &amp; Remote Desktop client for Windows.**
 
 <br />
 
-<img src="docs/screenshots/first-launch.png" alt="HyprV Hardnd on first launch: the home tab with the ALL VMs and REMOTE HOSTS sections" width="820" />
+<img src="docs/screenshots/main-window.png" alt="HyprV Hardnd in dark theme: the VM list on the left, the home tab with a sample VM in the middle, its details on the right" width="860" />
 
-<sub>First launch (screenshot taken automatically by the CI build on a machine with no VMs).</sub>
+<sub>Dark theme, with a sample VM (screenshot taken automatically by the CI build).</sub>
 
 </div>
 

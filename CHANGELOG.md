@@ -36,8 +36,9 @@ All notable changes of this fork compared with upstream
 - Sections reordered (name → location → memory/processor → storage → network → install media)
   and shown as cards, like the home page, so they no longer blend together.
 - Disk size: the default is a placeholder (greyed, replaced by what you type) instead of a
-  pre-filled value, and it is **128 GB** for Generation 2 (127 GB kept for Generation 1, see the
-  IDE limit Hyper-V's 127 GB default comes from). An empty name uses the placeholder name.
+  pre-filled value, and it is now **128 GB** instead of Hyper-V Manager's 127 GB (a leftover of
+  Virtual Server's IDE disk limit, which Hyper-V doesn't have). An empty name uses the
+  placeholder name.
 
 ## [v1.7.0-hardened] - 2026-12-11
 

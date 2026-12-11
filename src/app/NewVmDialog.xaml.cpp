@@ -226,7 +226,6 @@ namespace winrt::hyprv_app::implementation
         DWORD la = lastLoc.empty() ? INVALID_FILE_ATTRIBUTES : GetFileAttributesW(lastLoc.c_str());
         if (auto box = vmParentBox(); box && la != INVALID_FILE_ATTRIBUTES && (la & FILE_ATTRIBUTE_DIRECTORY))
             SetBoxText(box, lastLoc);
-        OnGenerationChanged(nullptr, nullptr);   // size placeholder for the generation
 
         RefreshAutoDiskPath();
         UpdateDiskPanels();
@@ -369,12 +368,6 @@ namespace winrt::hyprv_app::implementation
             if (!gen2) cb.IsChecked(false);
             cb.IsEnabled(gen2);
         }
-        // HyprV Hardnd: the default size is shown as a placeholder and used when
-        // the box is left empty. 127 GB is Hyper-V's historical default (old IDE
-        // disk limit) — kept for Generation 1, which boots from IDE; Generation 2
-        // (SCSI) gets a round 128 GB.
-        if (auto box = diskSizeBox())
-            box.PlaceholderText(gen2 ? L"128" : L"127");
     }
 
     void NewVmDialog::OnDiskModeChanged(
@@ -480,8 +473,10 @@ namespace winrt::hyprv_app::implementation
             {
                 cfg.diskMode = hyprv::app::vm::VMManager::NewVmConfig::Disk::CreateNew;
                 double gv = diskSizeBox() ? diskSizeBox().Value() : std::nan("");
-                // Empty box = the default shown as placeholder (128 / 127 GB).
-                uint64_t gb = std::isnan(gv) ? (generation == 2 ? 128ull : 127ull) : static_cast<uint64_t>(gv);
+                // HyprV Hardnd: empty box = the 128 GB shown as placeholder. (Hyper-V
+                // Manager's 127 GB comes from Virtual Server's IDE limit; Hyper-V
+                // boots Gen 1 from up to 2 TB and Gen 2 from up to 64 TB.)
+                uint64_t gb = std::isnan(gv) ? 128ull : static_cast<uint64_t>(gv);
                 cfg.newVhdSizeBytes = gb * 1024ull * 1024ull * 1024ull;
                 cfg.dynamicVhd = CheckBoxOn(diskDynamicCheck());
                 std::wstring p = diskPathBox() ? Trim(std::wstring{ diskPathBox().Text() })

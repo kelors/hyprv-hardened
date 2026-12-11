@@ -3,6 +3,25 @@
 All notable changes of this fork compared with upstream
 [jxy-s/hyprv](https://github.com/jxy-s/hyprv) (based on upstream commit `26ffce7`).
 
+## [v1.1.0-hardened] - 2026-12-11
+
+### Added
+- **Delete VM:** the confirmation lists exactly which disk files the "also delete" box would
+  remove (attached disks **and their differencing-parent chain**) and which are always kept
+  because another VM, or another VM's checkpoint / differencing child, uses them.
+- **Background job indicator** in the title bar (operation name + percent) for Hyper-V jobs that
+  take longer than ~8 s (e.g. creating a large fixed-size disk).
+- **Rotating backups** of the last good `settings.json` (`.bak`, `.bak.1`, `.bak.2`).
+- **Unit tests in CI** for the pure helpers (VLAN parsing, numeric guards, WMI path / InstanceID /
+  CIM-XML parsing) in `tests/pure_tests.cpp`.
+
+### Changed
+- **Elevation on demand:** hyprv runs as the current user when the account can already use
+  Hyper-V (member of "Hyper-V Administrators"); otherwise it relaunches itself elevated (UAC).
+  Running unelevated is safer: an elevated process that writes to the user profile or runs from
+  a user-writable folder can be abused by unelevated programs.
+- **Single instance:** launching hyprv again brings the running window to the front.
+
 ## [v1.0.1-hardened] - 2026-12-11
 
 First release of the hardened fork.
@@ -43,22 +62,9 @@ First release of the hardened fork.
 - **RDP tabs:** callbacks from a torn-down session are ignored, no rdphost is respawned after a
   tab is closed, the window subclass is removed on destroy.
 
-### Added
-- **Delete VM:** the confirmation lists exactly which disk files the "also delete" box would
-  remove (attached disks **and their differencing-parent chain**) and which are always kept
-  because another VM, or another VM's checkpoint / differencing child, uses them.
-- **Background job indicator** in the title bar (operation name + percent) for Hyper-V jobs that
-  take longer than ~8 s (e.g. creating a large fixed-size disk).
-- **Rotating backups** of the last good `settings.json` (`.bak`, `.bak.1`, `.bak.2`).
-- **Unit tests in CI** for the pure helpers (VLAN parsing, numeric guards, WMI path / InstanceID /
-  CIM-XML parsing) in `tests/pure_tests.cpp`.
-
 ### Changed
-- **Elevation on demand:** hyprv runs as the current user when the account can already use
-  Hyper-V (member of "Hyper-V Administrators"); otherwise it relaunches itself elevated (UAC).
-  Running unelevated is safer: an elevated process that writes to the user profile or runs from
-  a user-writable folder can be abused by unelevated programs.
-- **Single instance:** launching hyprv again brings the running window to the front.
+- hyprv now **asks for administrator rights (UAC) at every launch** (Hyper-V's WMI API only
+  answers administrators / members of "Hyper-V Administrators").
 - Distributed as a **standalone zip** (unpackaged, self-contained Windows App SDK). The upstream
   MSIX / `.appinstaller` pipeline (silent auto-update from upstream releases) was removed.
 - The upstream author's AI-agent configuration (`.claude/`) was removed from the repository.

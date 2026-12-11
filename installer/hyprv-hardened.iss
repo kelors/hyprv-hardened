@@ -1,5 +1,5 @@
 ; HyprV Hardnd installer (Inno Setup 6). Built by CI:
-;   iscc /DMyAppVersion=1.5.0.0 "/DSourceDir=..\dist\HyprV Hardnd" installer\hyprv-hardened.iss
+;   iscc /DMyAppVersion=1.5.1.0 "/DSourceDir=..\dist\HyprV Hardnd" installer\hyprv-hardened.iss
 ; Installs into Program Files (only administrators can modify it, so an
 ; unelevated program can't swap a DLL that hyprv later loads elevated), adds a
 ; Start-menu shortcut (+ optional desktop one) and an uninstaller.

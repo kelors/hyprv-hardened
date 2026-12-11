@@ -3,6 +3,14 @@
 All notable changes of this fork compared with upstream
 [jxy-s/hyprv](https://github.com/jxy-s/hyprv) (based on upstream commit `26ffce7`).
 
+## [v1.5.1-hardened] - 2026-12-11
+
+### Fixes
+- **Window opening as a tiny bar:** the size of a minimized window (about 160×28 px) could be
+  saved and restored at the next launch. A minimized window's size is no longer saved, and a
+  saved size smaller than 480×320 is ignored (the window then opens at 80 % of the screen,
+  centred).
+
 ## [v1.5.0-hardened] - 2026-12-11
 
 ### Added

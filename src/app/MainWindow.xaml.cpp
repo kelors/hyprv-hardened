@@ -779,8 +779,12 @@ namespace winrt::hyprv_app::implementation
         // window "fail to restore" on every launch (it actually does call
         // SetWindowPos, just with whatever WinUI happened to leave on the
         // screen instead of with the persisted values).
-        const bool havePos  = (wg.x != INT_MIN && wg.y != INT_MIN);
-        const bool haveSize = (wg.width > 0 && wg.height > 0);
+        // HyprV Hardnd: a saved size below this is not a real window size (e.g.
+        // the ~160x28 rect Windows reports while the window is minimized) —
+        // treat it as "no saved size" so the window opens at 80 % of the screen.
+        constexpr int kMinW = 480, kMinH = 320;
+        const bool haveSize = (wg.width >= kMinW && wg.height >= kMinH);
+        const bool havePos  = haveSize && (wg.x != INT_MIN && wg.y != INT_MIN);
 
         // Log what we found, before anything else might rewrite it. Lets
         // us tell at a glance whether Settings actually loaded our prefs
@@ -1085,6 +1089,10 @@ namespace winrt::hyprv_app::implementation
 
         if (m_windowHwnd)
         {
+            // HyprV Hardnd: never save the rect of a minimized window (Windows
+            // parks it at -32000,-32000 with a tiny size) — it made the next
+            // launch open as a tiny bar.
+            if (IsIconic(m_windowHwnd)) return;
             RECT r{};
             if (GetWindowRect(m_windowHwnd, &r))
             {

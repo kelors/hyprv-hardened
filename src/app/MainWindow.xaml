@@ -271,7 +271,7 @@
                         Width="46"
                         VerticalAlignment="Top"
                         UseSystemFocusVisuals="False"
-                        ToolTipService.ToolTip="Toggle VM rail">
+                        ToolTipService.ToolTip="Show / hide the VM list (left panel)">
                     <FontIcon FontFamily="Segoe MDL2 Assets" Glyph="&#xE700;" FontSize="14" />
                 </Button>
             </TabView.TabStripHeader>
@@ -342,7 +342,7 @@
                             Width="46"
                             VerticalAlignment="Top"
                             UseSystemFocusVisuals="False"
-                            ToolTipService.ToolTip="Toggle info panel">
+                            ToolTipService.ToolTip="Show / hide the details panel (right panel)">
                         <FontIcon FontFamily="Segoe MDL2 Assets" Glyph="&#xE946;" FontSize="14" />
                     </Button>
 
@@ -413,6 +413,16 @@
                 </Border.Resources>
                 <ScrollViewer>
                     <StackPanel>
+                        <!-- HyprV Hardnd: visible "hide" control for the left
+                             panel (the title-bar hamburger brings it back). -->
+                        <Button HorizontalAlignment="Right"
+                                Margin="0,2,4,0"
+                                Width="28" Height="22" Padding="0"
+                                Background="Transparent" BorderThickness="0"
+                                Click="OnHamburgerClick"
+                                ToolTipService.ToolTip="Hide this panel (the &#x2630; button at the top left shows it again)">
+                            <FontIcon FontFamily="Segoe MDL2 Assets" Glyph="&#xE76B;" FontSize="10" />
+                        </Button>
                         <Expander Header="Virtual Machines"
                                   IsExpanded="True"
                                   Margin="4,2,4,1"
@@ -576,11 +586,27 @@
                                 <Setter Property="HorizontalContentAlignment" Value="Stretch" />
                             </Style>
                         </StackPanel.Resources>
-                        <TextBlock x:Name="flyoutVmName"
-                                   Text="(no VM selected)"
-                                   FontWeight="SemiBold"
-                                   FontSize="14"
-                                   TextTrimming="CharacterEllipsis" />
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock x:Name="flyoutVmName"
+                                       Text="(no VM selected)"
+                                       FontWeight="SemiBold"
+                                       FontSize="14"
+                                       VerticalAlignment="Center"
+                                       TextTrimming="CharacterEllipsis" />
+                            <!-- HyprV Hardnd: visible "hide" control for the
+                                 right panel (the title-bar (i) button shows it again). -->
+                            <Button Grid.Column="1"
+                                    Width="28" Height="22" Padding="0"
+                                    Background="Transparent" BorderThickness="0"
+                                    Click="OnInfoClick"
+                                    ToolTipService.ToolTip="Hide this panel (the (i) button at the top right shows it again)">
+                                <FontIcon FontFamily="Segoe MDL2 Assets" Glyph="&#xE76C;" FontSize="10" />
+                            </Button>
+                        </Grid>
                         <TextBlock x:Name="flyoutVmState"
                                    Text=""
                                    FontSize="12"

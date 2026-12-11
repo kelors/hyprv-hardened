@@ -17,6 +17,7 @@
 
 #include <shellapi.h>
 #include <algorithm>
+#include <cmath>
 #include <cwctype>
 #include <functional>
 
@@ -963,11 +964,61 @@ namespace winrt::hyprv_app::implementation
             // Small negative bias so the section header isn't hugging the
             // very top edge of the viewport — matches what feels natural.
             target = (target > 8.0) ? (target - 8.0) : 0.0;
+            if (target > scroller.ScrollableHeight()) target = scroller.ScrollableHeight();
+            // Only a real move fires a final ViewChanged that clears the flag.
+            m_navScrolling = std::abs(target - scroller.VerticalOffset()) > 0.5;
             scroller.ChangeView(nullptr, winrt::box_value(target).as<
                 Windows::Foundation::IReference<double>>(), nullptr,
                 /* disableAnimation */ false);
         }
         catch (...) { /* swallow — scroll is a nice-to-have */ }
+    }
+
+    void AppSettingsPage::OnContentViewChanged(
+        Windows::Foundation::IInspectable const&,
+        Microsoft::UI::Xaml::Controls::ScrollViewerViewChangedEventArgs const& args)
+    {
+        if (m_navScrolling)
+        {
+            if (!args.IsIntermediate()) m_navScrolling = false;
+            return;
+        }
+        SyncNavToScroll();
+    }
+
+    // Select, in the left list, the section the user is reading: the last
+    // visible section whose header has scrolled to (or above) the upper part
+    // of the viewport; at the very bottom, the last visible section.
+    void AppSettingsPage::SyncNavToScroll()
+    {
+        auto scroller = contentScroller();
+        auto nav = navList();
+        if (!scroller || !nav || m_sections.empty()) return;
+        const auto collapsed = Microsoft::UI::Xaml::Visibility::Collapsed;
+        int pick = -1;
+        try
+        {
+            const bool atBottom = scroller.ScrollableHeight() > 0 &&
+                scroller.VerticalOffset() >= scroller.ScrollableHeight() - 1.0;
+            const double threshold = scroller.ViewportHeight() / 3.0;
+            for (size_t i = 0; i < m_sections.size(); ++i)
+            {
+                auto header = m_sections[i].header;
+                if (!header || header.Visibility() == collapsed) continue;
+                if (atBottom) { pick = static_cast<int>(i); continue; }
+                auto pt = header.TransformToVisual(scroller)
+                              .TransformPoint(Windows::Foundation::Point{ 0, 0 });
+                if (pick < 0 || pt.Y <= threshold) pick = static_cast<int>(i);
+                else break;
+            }
+        }
+        catch (...) { return; }
+        if (pick < 0) return;
+        auto item = m_sections[pick].navItem;
+        if (!item || nav.SelectedItem() == item) return;
+        m_suppressNavSelection = true;
+        nav.SelectedItem(item);
+        m_suppressNavSelection = false;
     }
 
     void AppSettingsPage::OnSearchTextChanged(

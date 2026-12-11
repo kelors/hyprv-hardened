@@ -3,6 +3,19 @@
 All notable changes of this fork compared with upstream
 [jxy-s/hyprv](https://github.com/jxy-s/hyprv) (based on upstream commit `26ffce7`).
 
+## [v1.5.2-hardened] - 2026-12-11
+
+### Changed
+- **Side panels:** each panel now has its own small "hide" button (chevron at the top of the
+  VM list and next to the VM name in the details panel). The title-bar buttons (hamburger at
+  the top left, (i) at the top right) still show / hide them; their tooltips now say so.
+- **Home tab:** the Recent, All VMs and Remote hosts sections are drawn as bordered cards, so
+  the content area is clearly delimited.
+
+### Fixes
+- **App settings:** the section list on the left now follows the scroll position (it only
+  followed clicks before).
+
 ## [v1.5.1-hardened] - 2026-12-11
 
 ### Fixes

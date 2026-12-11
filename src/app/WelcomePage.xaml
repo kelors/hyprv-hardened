@@ -37,6 +37,17 @@
             <Setter Property="CharacterSpacing" Value="40" />
         </Style>
 
+        <!-- HyprV Hardnd: each home section (Recent / All VMs / Remote hosts)
+             is a bordered card so the content area is clearly delimited.
+             Theme brushes, so it follows light / dark / Black themes. -->
+        <Style x:Key="SectionCard" TargetType="StackPanel">
+            <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}" />
+            <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="12,8,12,10" />
+        </Style>
+
         <!-- "Subtle" button: transparent chrome that lights up on hover.
              Less visual weight than the default Button style, which has
              a permanent fill + border that competes with body content. -->
@@ -90,7 +101,7 @@
                  user's window/rail/flyout sizing already shapes the
                  available width. -->
             <StackPanel Padding="12,10,12,12"
-                        Spacing="10"
+                        Spacing="12"
                         HorizontalAlignment="Stretch">
 
                 <!-- Top action bar: search on the right. The "New VM" and
@@ -199,7 +210,7 @@
 
                 <!-- Recents section. Hidden entirely when empty — saves
                      vertical space on a fresh install. -->
-                <StackPanel x:Name="recentsSection" Spacing="4">
+                <StackPanel x:Name="recentsSection" Spacing="4" Style="{StaticResource SectionCard}">
                     <TextBlock Text="RECENT" Style="{StaticResource SectionTitle}" />
                     <ScrollViewer HorizontalScrollMode="Auto"
                                   HorizontalScrollBarVisibility="Hidden"
@@ -215,7 +226,7 @@
                      a shared Grid pattern (re-declared in BuildVmRow).
                      Horizontal scroll lets narrow viewports reveal the
                      full row instead of clipping the right edge. -->
-                <StackPanel x:Name="allVmsSection" Spacing="4">
+                <StackPanel x:Name="allVmsSection" Spacing="4" Style="{StaticResource SectionCard}">
                     <!-- Section title row: title left, "New VM" create action
                          right (symmetric with the REMOTE HOSTS header below).
                          The cold-start loading indicator (allVmsLoading) sits
@@ -442,7 +453,7 @@
                      RenderRemoteHosts; DOUBLE-click a row to connect, right-click
                      for Connect / Edit / Forget. Sortable Name / Address columns
                      mirror the ALL VMs table above. -->
-                <StackPanel x:Name="remoteHostsSection" Spacing="4">
+                <StackPanel x:Name="remoteHostsSection" Spacing="4" Style="{StaticResource SectionCard}">
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />

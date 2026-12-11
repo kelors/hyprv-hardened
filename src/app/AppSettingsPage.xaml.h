@@ -33,6 +33,9 @@ namespace winrt::hyprv_app::implementation
                                  Microsoft::UI::Xaml::Controls::TextChangedEventArgs const&);
         void OnNavSelectionChanged(Windows::Foundation::IInspectable const&,
                                    Microsoft::UI::Xaml::Controls::SelectionChangedEventArgs const&);
+        // HyprV Hardnd: keep the left list in sync with the scroll position.
+        void OnContentViewChanged(Windows::Foundation::IInspectable const&,
+                                  Microsoft::UI::Xaml::Controls::ScrollViewerViewChangedEventArgs const&);
         // Restart-banner Action button. Flushes pending settings,
         // spawns a fresh hyprv.exe, then exits the current process.
         void OnRestartNowClick(Windows::Foundation::IInspectable const&,
@@ -106,6 +109,12 @@ namespace winrt::hyprv_app::implementation
         // the selected section gets hidden) we don't want a feedback
         // scroll.
         bool m_suppressNavSelection = false;
+
+        // True while a nav click's own scroll animation runs: the list must
+        // keep the clicked section selected even if that section can't
+        // reach the top (e.g. last sections at the bottom of the page).
+        bool m_navScrolling = false;
+        void SyncNavToScroll();
     };
 }
 

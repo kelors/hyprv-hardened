@@ -190,6 +190,7 @@
                  ChangeView to a section's vertical offset on nav click. -->
             <ScrollViewer x:Name="contentScroller"
                           Grid.Column="1"
+                          ViewChanged="OnContentViewChanged"
                           VerticalScrollMode="Auto"
                           VerticalScrollBarVisibility="Auto"
                           HorizontalScrollMode="Disabled"

@@ -3,6 +3,18 @@
 All notable changes of this fork compared with upstream
 [jxy-s/hyprv](https://github.com/jxy-s/hyprv) (based on upstream commit `26ffce7`).
 
+## [v1.5.0-hardened] - 2026-12-11
+
+### Added
+- **In-app updates.** A few seconds after startup the app checks the latest release of
+  `kelors/hyprv-hardened` on GitHub. If a newer version exists it shows a dialog: *Download and
+  install* (installed copy: downloads `HyprV-Hardnd-Setup-x64.exe`, verifies its SHA-256 against
+  the release's `SHA256SUMS.txt`, then closes the app and starts the installer), *Skip this
+  version*, or *Later*. A portable copy only offers to open the release page. Download progress
+  is shown in the title bar. Nothing is downloaded or installed without a click.
+- **App settings → General:** "Check for updates at startup" (on by default), the current
+  version, and a "Check for updates now" button.
+
 ## [v1.4.0-hardened] - 2026-12-11
 
 ### Changed

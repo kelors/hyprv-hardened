@@ -54,6 +54,15 @@ during a full review of the code. See the [CHANGELOG](CHANGELOG.md) for details.
 
 If your account isn't in "Hyper-V Administrators", hyprv asks for administrator rights (UAC).
 
+**Updates (from v1.5.0):** at startup the app asks GitHub (`api.github.com`) whether a newer
+release exists; if so it offers to download it. With the installed version, "Download and
+install" downloads the installer, checks its SHA-256 against the release's `SHA256SUMS.txt`,
+then closes the app and runs the installer (UAC prompt). The portable version only opens the
+release page. Nothing is downloaded without your click. Turn the startup check off, or check
+manually, in **App settings → General**. Note: the checksum comes from the same GitHub release,
+so it catches a corrupted download, not a compromised GitHub account. Versions before 1.5.0
+don't have this feature: install 1.5.0 manually once.
+
 ### Before you use it
 
 - **Largely AI-generated code.** The upstream author describes hyprv as "~100% AI-generated"
@@ -120,6 +129,16 @@ les bugs trouvés lors d'une relecture complète du code. Le détail est dans le
 
 Si ton compte n'est pas dans « Administrateurs Hyper-V », hyprv demande les droits
 administrateur (UAC).
+
+**Mises à jour (depuis la v1.5.0) :** au démarrage, l'appli demande à GitHub (`api.github.com`)
+s'il existe une version plus récente ; si oui, elle propose de la télécharger. Avec la version
+installée, « Download and install » télécharge l'installeur, vérifie son SHA-256 avec le
+`SHA256SUMS.txt` de la release, puis ferme l'appli et lance l'installeur (demande UAC). La
+version portable ouvre seulement la page de la release. Rien n'est téléchargé sans ton clic.
+Désactive la vérification au démarrage, ou vérifie à la main, dans **App settings → General**.
+À noter : l'empreinte vient de la même release GitHub ; elle détecte un téléchargement
+corrompu, pas un compte GitHub compromis. Les versions avant la 1.5.0 n'ont pas cette
+fonction : installe la 1.5.0 à la main une fois.
 
 ### À savoir avant de l'utiliser
 

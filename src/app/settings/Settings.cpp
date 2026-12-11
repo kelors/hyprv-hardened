@@ -179,6 +179,38 @@ namespace hyprv::app::settings
         return m_general.keepHomeTabOpen;
     }
 
+    bool Settings::CheckForUpdates() const
+    {
+        std::lock_guard<std::mutex> lk(m_lock);
+        return m_general.checkForUpdates;
+    }
+
+    void Settings::SetCheckForUpdates(bool on)
+    {
+        {
+            std::lock_guard<std::mutex> lk(m_lock);
+            if (m_general.checkForUpdates == on) return;
+            m_general.checkForUpdates = on;
+        }
+        MarkDirty();
+    }
+
+    std::wstring Settings::SkippedUpdateTag() const
+    {
+        std::lock_guard<std::mutex> lk(m_lock);
+        return m_general.skippedUpdateTag;
+    }
+
+    void Settings::SetSkippedUpdateTag(std::wstring const& tag)
+    {
+        {
+            std::lock_guard<std::mutex> lk(m_lock);
+            if (m_general.skippedUpdateTag == tag) return;
+            m_general.skippedUpdateTag = tag;
+        }
+        MarkDirty();
+    }
+
     void Settings::SetKeepHomeTabOpen(bool on)
     {
         {
@@ -892,6 +924,12 @@ namespace hyprv::app::settings
             if (gen.HasKey(L"keepHomeTabOpen"))
                 m_general.keepHomeTabOpen =
                     gen.GetNamedBoolean(L"keepHomeTabOpen", m_general.keepHomeTabOpen);
+            if (gen.HasKey(L"checkForUpdates"))
+                m_general.checkForUpdates =
+                    gen.GetNamedBoolean(L"checkForUpdates", m_general.checkForUpdates);
+            if (gen.HasKey(L"skippedUpdateTag"))
+                m_general.skippedUpdateTag =
+                    std::wstring{ gen.GetNamedString(L"skippedUpdateTag", L"") };
         }
 
         // Debugger (global).
@@ -1163,6 +1201,9 @@ namespace hyprv::app::settings
         out += L"  \"general\": {\n";
         out += L"    \"keepHomeTabOpen\": ";
         out += m_general.keepHomeTabOpen ? L"true" : L"false";
+        out += L",\n    \"checkForUpdates\": ";
+        out += m_general.checkForUpdates ? L"true" : L"false";
+        out += L",\n    \"skippedUpdateTag\": " + esc(m_general.skippedUpdateTag);
         out += L"\n  },\n";
 
         // Debugger (global).

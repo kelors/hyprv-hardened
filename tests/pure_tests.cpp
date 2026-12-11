@@ -3,6 +3,7 @@
 #include "PureHelpers.h"
 
 #include <cstdio>
+#include <array>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -84,6 +85,32 @@ static void TestNormPath()
     CHECK(NormPath(L"C:/VMs/Disk.VHDX") == NormPath(L"c:\\vms\\disk.vhdx"));
 }
 
+static void TestVersions()
+{
+    std::array<int, 4> v{};
+    CHECK(ParseVersionTag(L"v1.4.0-hardened", v) && (v == std::array<int, 4>{ 1, 4, 0, 0 }));
+    CHECK(ParseVersionTag(L"1.4.0.0", v) && (v == std::array<int, 4>{ 1, 4, 0, 0 }));
+    CHECK(ParseVersionTag(L"v2", v) && (v == std::array<int, 4>{ 2, 0, 0, 0 }));
+    CHECK(!ParseVersionTag(L"hardened", v));
+    CHECK(!ParseVersionTag(L"", v));
+    CHECK(CompareVersions({ 1, 4, 0, 0 }, { 1, 10, 0, 0 }) < 0);   // numeric, not lexical
+    CHECK(CompareVersions({ 1, 4, 0, 0 }, { 1, 4, 0, 0 }) == 0);
+    CHECK(CompareVersions({ 2, 0, 0, 0 }, { 1, 9, 9, 9 }) > 0);
+}
+
+static void TestSha256Sums()
+{
+    const std::wstring sums =
+        L"313DA835F85366E083F4B353242926FDF5836FC5B6E16FB0ACA7C2F60EDD3CA6  HyprV-Hardnd-x64.zip\r\n"
+        L"2E13617F041D45121994FFA4A1909E4BB3520D7C12120109CD0E1DFF8D69D9F1  HyprV-Hardnd-Setup-x64.exe\r\n"
+        L"BADLINE\r\n";
+    CHECK(Sha256ForFile(sums, L"HyprV-Hardnd-Setup-x64.exe")
+          == L"2e13617f041d45121994ffa4a1909e4bb3520d7c12120109cd0e1dff8d69d9f1");
+    CHECK(Sha256ForFile(sums, L"hyprv-hardnd-x64.zip").size() == 64);
+    CHECK(Sha256ForFile(sums, L"missing.exe").empty());
+    CHECK(Sha256ForFile(L"XYZ  a.exe", L"a.exe").empty());
+}
+
 int main()
 {
     TestNumOr();
@@ -92,6 +119,8 @@ int main()
     TestInstanceIds();
     TestCimXml();
     TestNormPath();
+    TestVersions();
+    TestSha256Sums();
     std::printf("%d checks, %d failures\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }

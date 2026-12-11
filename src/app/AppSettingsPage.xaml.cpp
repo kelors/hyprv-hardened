@@ -6,6 +6,8 @@
 
 #include "settings/Settings.h"
 #include "MainWindow.xaml.h"
+#include "ui/UpdateFlow.h"
+#include "update/Updater.h"
 
 #include <winrt/Microsoft.UI.Xaml.h>
 #include <winrt/Microsoft.UI.Xaml.Controls.h>
@@ -431,6 +433,37 @@ namespace winrt::hyprv_app::implementation
                 });
             addRow(generalIdx, keepHomeRow,
                 L"home tab open vm remote host session replace welcome keep new tab");
+
+            // HyprV Hardnd: updates.
+            auto updRow = MakeToggleRow(
+                L"Check for updates at startup",
+                L"Asks GitHub (api.github.com) whether a newer HyprV Hardnd release exists. "
+                L"Nothing is downloaded or installed unless you click to confirm.",
+                s.CheckForUpdates(),
+                [](bool on) {
+                    hyprv::app::settings::Settings::Instance().SetCheckForUpdates(on);
+                });
+            {
+                TextBlock ver;
+                ver.Text(winrt::hstring{ L"Current version: " +
+                    hyprv::app::update::VersionString(hyprv::app::update::CurrentVersion()) });
+                ver.FontSize(12);
+                ver.Margin({ 0, 8, 0, 0 });
+                updRow.Children().Append(ver);
+                Button checkNow;
+                checkNow.Content(box_value(winrt::hstring{ L"Check for updates now" }));
+                checkNow.FontSize(12);
+                checkNow.MinHeight(28);
+                checkNow.Margin({ 0, 6, 0, 0 });
+                auto weakWin = m_mainWindow;
+                checkNow.Click([weakWin](Windows::Foundation::IInspectable const&,
+                                         RoutedEventArgs const&) {
+                    hyprv::app::ui::StartUpdateCheck(weakWin, true);
+                });
+                updRow.Children().Append(checkNow);
+            }
+            addRow(generalIdx, updRow,
+                L"update updates upgrade version new release download install github check");
         }
 
         // ---- APPEARANCE ----

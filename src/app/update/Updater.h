@@ -1,0 +1,45 @@
+#pragma once
+// HyprV Hardnd: in-app update check / download (GitHub Releases of
+// kelors/hyprv-hardened). Plain Win32 (WinHTTP, BCrypt): every function here
+// BLOCKS — call it from a worker thread, never from the UI thread.
+
+#include <array>
+#include <functional>
+#include <optional>
+#include <string>
+
+namespace hyprv::app::update
+{
+    struct ReleaseInfo
+    {
+        std::wstring         tag;        // e.g. "v1.5.0-hardened"
+        std::array<int, 4>   version{};  // parsed from tag
+        std::wstring         pageUrl;    // release page (html_url)
+        std::wstring         setupUrl;   // installer asset download URL
+        std::wstring         sumsUrl;    // SHA256SUMS.txt download URL
+    };
+
+    // Version of the running exe (from its VERSIONINFO resource).
+    std::array<int, 4> CurrentVersion();
+    std::wstring       VersionString(std::array<int, 4> const& v);
+
+    // Latest published release. nullopt + `error` on failure.
+    std::optional<ReleaseInfo> FetchLatestRelease(std::wstring& error);
+
+    // True when this copy runs from Program Files (installed with the
+    // installer) — only then can it update itself with the installer.
+    bool IsInstalledCopy();
+
+    // Download the installer + SHA256SUMS.txt into %TEMP%, verify the
+    // installer's SHA-256 against the sums file. Returns the installer path,
+    // or nullopt + `error`. `progress` (0..100) is called from this thread.
+    std::optional<std::wstring> DownloadVerifiedInstaller(
+        ReleaseInfo const& rel, std::wstring& error,
+        std::function<void(int)> const& progress);
+
+    // Start the installer (it asks for UAC itself). True if started.
+    bool LaunchInstaller(std::wstring const& path);
+
+    // Open a URL in the default browser.
+    void OpenUrl(std::wstring const& url);
+}

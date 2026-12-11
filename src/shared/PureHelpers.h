@@ -3,6 +3,7 @@
 // they can be unit-tested in CI (tests/pure_tests.cpp) and shared by the app.
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <cwctype>
@@ -149,5 +150,65 @@ namespace hyprv::pure
     {
         std::replace(p.begin(), p.end(), L'/', L'\\');
         return ToLower(std::move(p));
+    }
+
+    // "v1.4.0-hardened" / "1.4.0.0" -> {1,4,0,0}. Missing parts are 0; a
+    // non-numeric suffix after the numbers is ignored. False if no number.
+    inline bool ParseVersionTag(std::wstring tag, std::array<int, 4>& out)
+    {
+        out = { 0, 0, 0, 0 };
+        size_t i = 0;
+        if (i < tag.size() && (tag[i] == L'v' || tag[i] == L'V')) ++i;
+        int part = 0;
+        bool any = false;
+        while (i < tag.size() && part < 4)
+        {
+            if (tag[i] < L'0' || tag[i] > L'9') break;
+            long long v = 0;
+            while (i < tag.size() && tag[i] >= L'0' && tag[i] <= L'9')
+            {
+                v = v * 10 + (tag[i] - L'0');
+                if (v > 1000000) return false;
+                ++i;
+            }
+            out[part++] = static_cast<int>(v);
+            any = true;
+            if (i < tag.size() && tag[i] == L'.') ++i; else break;
+        }
+        return any;
+    }
+
+    // <0 if a<b, 0 if equal, >0 if a>b.
+    inline int CompareVersions(std::array<int, 4> const& a, std::array<int, 4> const& b)
+    {
+        for (size_t i = 0; i < 4; ++i)
+            if (a[i] != b[i]) return a[i] < b[i] ? -1 : 1;
+        return 0;
+    }
+
+    // Find the SHA-256 for `fileName` in a "HASH  name" sums file (as written by
+    // CI). Returns the lower-case hex hash, or "" if absent / malformed.
+    inline std::wstring Sha256ForFile(std::wstring const& sums, std::wstring const& fileName)
+    {
+        size_t pos = 0;
+        while (pos < sums.size())
+        {
+            size_t eol = sums.find_first_of(L"\r\n", pos);
+            std::wstring line = sums.substr(pos, eol == std::wstring::npos ? std::wstring::npos : eol - pos);
+            pos = (eol == std::wstring::npos) ? sums.size() : eol + 1;
+            size_t sp = line.find_first_of(L" \t");
+            if (sp != 64) continue;
+            std::wstring hash = line.substr(0, 64);
+            size_t nameStart = line.find_first_not_of(L" \t*", sp);
+            if (nameStart == std::wstring::npos) continue;
+            std::wstring name = line.substr(nameStart);
+            while (!name.empty() && (name.back() == L' ' || name.back() == L'\t')) name.pop_back();
+            if (ToLower(name) != ToLower(fileName)) continue;
+            bool hex = true;
+            for (wchar_t c : hash)
+                if (!std::iswxdigit(c)) { hex = false; break; }
+            if (hex) return ToLower(hash);
+        }
+        return {};
     }
 }

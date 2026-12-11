@@ -261,12 +261,20 @@
     <ClCompile Include="settings\Settings.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
+    <ClCompile Include="ui\UpdateFlow.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="update\Updater.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="rdp\RdpHostClient.h" />
+    <ClInclude Include="update\Updater.h" />
     <ClInclude Include="..\shared\RdpIpc.h" />
     <ClInclude Include="ui\VmTileFactory.h" />
     <ClInclude Include="ui\ConfirmDialog.h" />
+    <ClInclude Include="ui\UpdateFlow.h" />
     <ClInclude Include="ui\PopupBackdrop.h" />
     <ClInclude Include="ui\WindowManager.h" />
     <ClInclude Include="wmi\WmiObject.h" />

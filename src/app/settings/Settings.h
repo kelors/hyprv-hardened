@@ -54,6 +54,10 @@ namespace hyprv::app::settings
         // replace-on-open gesture that closes the home tab. Default false =
         // current browser-new-tab-page behaviour.
         bool keepHomeTabOpen = false;
+        // HyprV Hardnd: look for a newer release on GitHub at startup.
+        bool checkForUpdates = true;
+        // Release tag the user chose to skip in the startup prompt.
+        std::wstring skippedUpdateTag;
     };
 
     // VM debugger launch — a niche feature (gated by `enabled`, off by
@@ -253,6 +257,10 @@ namespace hyprv::app::settings
 
         // ---- General behaviour ---------------------------------------------
         bool KeepHomeTabOpen() const;
+        bool CheckForUpdates() const;
+        void SetCheckForUpdates(bool on);
+        std::wstring SkippedUpdateTag() const;
+        void SetSkippedUpdateTag(std::wstring const& tag);
         void SetKeepHomeTabOpen(bool on);
 
         // ---- VM debugger launch --------------------------------------------

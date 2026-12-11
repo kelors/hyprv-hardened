@@ -390,6 +390,8 @@ namespace winrt::hyprv_app::implementation
         // Tab handed to a freshly-torn-out secondary window to adopt on activate.
         Microsoft::UI::Xaml::Controls::TabViewItem    m_pendingAdoptItem{ nullptr };
         Microsoft::UI::Dispatching::DispatcherQueue   m_uiQueue{ nullptr };
+        // HyprV Hardnd: one-shot delay before the startup update check.
+        Microsoft::UI::Dispatching::DispatcherQueueTimer m_updateTimer{ nullptr };
 
         // Rail splitter drag state.
         bool   m_railDragging      = false;

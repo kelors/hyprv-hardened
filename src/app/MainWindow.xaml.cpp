@@ -10,6 +10,7 @@
 #include "settings/Settings.h"
 #include "ui/VmTileFactory.h"
 #include "ui/ConfirmDialog.h"
+#include "ui/UpdateFlow.h"
 #include "ui/PopupBackdrop.h"
 #include "ui/WindowManager.h"
 #include "AppSettingsPage.xaml.h"
@@ -669,6 +670,20 @@ namespace winrt::hyprv_app::implementation
             {
                 HyprvAppLog(L"[main] OnActivated: no tabs restored, opening welcome");
                 OpenWelcomeTab();
+            }
+            // HyprV Hardnd: background update check, a few seconds after
+            // startup so it doesn't compete with the first Hyper-V queries.
+            if (m_uiQueue && hyprv::app::settings::Settings::Instance().CheckForUpdates())
+            {
+                m_updateTimer = m_uiQueue.CreateTimer();
+                m_updateTimer.Interval(std::chrono::seconds(10));
+                m_updateTimer.IsRepeating(false);
+                m_updateTimer.Tick([weakSelf](auto const& timer, auto const&) {
+                    timer.Stop();
+                    if (weakSelf.get())
+                        hyprv::app::ui::StartUpdateCheck(weakSelf, false);
+                });
+                m_updateTimer.Start();
             }
         }
         else if (m_pendingAdoptItem)

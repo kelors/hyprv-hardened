@@ -2144,6 +2144,118 @@ namespace hyprv::app::vm
         }
     }
 
+    VMManager::DiskDeletionPlan VMManager::PlanDiskDeletion(std::wstring const& guid)
+    {
+        DiskDeletionPlan plan;
+        if (!m_scope || guid.empty()) return plan;
+        try
+        {
+            auto ims = m_scope->GetInstance(L"Msvm_ImageManagementService");
+            if (!ims) return plan;
+
+            // Parent of a VHD/VHDX ("" for a base disk). Throws on failure so
+            // the whole plan fails closed.
+            std::unordered_map<std::wstring, std::wstring> parentCache;
+            auto parentOf = [&](std::wstring const& path) -> std::wstring {
+                const std::wstring key = hyprv::pure::NormPath(path);
+                if (auto it = parentCache.find(key); it != parentCache.end()) return it->second;
+                auto in = ims.SpawnMethodIn(L"GetVirtualHardDiskSettingData");
+                in.Set(L"Path", path);
+                auto out = ims.InvokeMethod(L"GetVirtualHardDiskSettingData", in);
+                uint32_t ret = out.GetUInt32(L"ReturnValue").value_or(~0u);
+                if (ret != 0)
+                    throw hyprv::wmi::WmiException(E_FAIL,
+                        L"GetVirtualHardDiskSettingData ret=" + std::to_wstring(ret) + L" for " + path);
+                std::wstring xml = out.GetString(L"SettingData").value_or(std::wstring{});
+                std::wstring parent = hyprv::pure::CimXmlStringProperty(xml, L"ParentPath");
+                parentCache[key] = parent;
+                return parent;
+            };
+            auto isVirtualDisk = [](std::wstring const& path) {
+                auto low = hyprv::pure::ToLower(path);
+                for (const wchar_t* ext : { L".vhd", L".vhdx", L".avhd", L".avhdx" })
+                {
+                    std::wstring e = ext;
+                    if (low.size() >= e.size() && low.compare(low.size() - e.size(), e.size(), e) == 0)
+                        return true;
+                }
+                return false;
+            };
+            auto chainOf = [&](std::wstring const& path) {
+                std::vector<std::wstring> chain;
+                if (!isVirtualDisk(path)) { chain.push_back(path); return chain; }   // ISO etc.
+                std::wstring cur = path;
+                for (int depth = 0; depth < 64 && !cur.empty(); ++depth)
+                {
+                    if (std::find_if(chain.begin(), chain.end(), [&](auto const& c) {
+                            return hyprv::pure::NormPath(c) == hyprv::pure::NormPath(cur); }) != chain.end())
+                        break;   // loop guard
+                    chain.push_back(cur);
+                    // A missing file (already deleted) ends the chain.
+                    if (GetFileAttributesW(cur.c_str()) == INVALID_FILE_ATTRIBUTES) break;
+                    cur = parentOf(cur);
+                }
+                return chain;
+            };
+
+            // 1. Candidates: this VM's attached disks + their parent chains.
+            std::vector<std::wstring> candidates;
+            auto addUnique = [](std::vector<std::wstring>& v, std::wstring const& f) {
+                for (auto const& x : v)
+                    if (hyprv::pure::NormPath(x) == hyprv::pure::NormPath(f)) return;
+                v.push_back(f);
+            };
+            for (auto const& d : GetHardDisks(guid))
+                if (!d.isPassthrough && !d.path.empty())
+                    for (auto const& f : chainOf(d.path)) addUnique(candidates, f);
+            if (candidates.empty()) { plan.ok = true; return plan; }
+
+            // 2. System ids that belong to THIS VM (the VM itself + its own
+            //    checkpoints, whose setting data carries VirtualSystemIdentifier).
+            std::vector<std::wstring> ownIds{ hyprv::pure::ToLower(guid) };
+            for (auto const& r : m_scope->Query((L"SELECT InstanceID FROM Msvm_VirtualSystemSettingData "
+                                                 L"WHERE VirtualSystemIdentifier='" + guid + L"'").c_str()))
+            {
+                auto id = hyprv::pure::SystemIdFromInstanceId(
+                    r.GetString(L"InstanceID").value_or(std::wstring{}));
+                if (!id.empty()) ownIds.push_back(id);
+            }
+
+            // 3. Everything any OTHER system references (directly or via parents).
+            std::unordered_map<std::wstring, std::wstring> protectedBy;   // norm path -> owner id
+            for (auto const& row : m_scope->Query(
+                    L"SELECT InstanceID, HostResource FROM Msvm_StorageAllocationSettingData"))
+            {
+                std::wstring iid = row.GetString(L"InstanceID").value_or(std::wstring{});
+                std::wstring sys = hyprv::pure::SystemIdFromInstanceId(iid);
+                if (sys.empty()) sys = hyprv::pure::ToLower(iid);   // unknown format: treat as other
+                if (std::find(ownIds.begin(), ownIds.end(), sys) != ownIds.end()) continue;
+                for (auto const& res : row.GetStringArray(L"HostResource"))
+                {
+                    if (res.empty()) continue;
+                    for (auto const& f : chainOf(res))
+                        protectedBy.emplace(hyprv::pure::NormPath(f), sys);
+                }
+            }
+
+            for (auto const& f : candidates)
+            {
+                auto it = protectedBy.find(hyprv::pure::NormPath(f));
+                if (it != protectedBy.end())
+                    plan.kept.emplace_back(f, L"used by another virtual machine or its checkpoint");
+                else
+                    plan.toDelete.push_back(f);
+            }
+            plan.ok = true;
+        }
+        catch (hyprv::wmi::WmiException const& e)
+        {
+            HyprvAppLog(L"[vmm] PlanDiskDeletion failed: %s", e.whatW.c_str());
+            plan = DiskDeletionPlan{};
+        }
+        return plan;
+    }
+
     bool VMManager::DestroyVM(std::wstring const& guid, bool deleteVhds)
     {
         if (!m_scope) return false;
@@ -2175,46 +2287,15 @@ namespace hyprv::app::vm
             std::vector<std::wstring> vhdFiles;
             if (deleteVhds)
             {
-                for (auto const& d : GetHardDisks(guid))
-                    if (!d.isPassthrough && !d.path.empty())
-                        vhdFiles.push_back(d.path);
-
-                // Hardening: never delete a disk file that another VM (or a
-                // checkpoint of another VM) still references. Previously a
-                // VHDX shared between two VMs was deleted with this one.
-                try
-                {
-                    auto sasd = m_scope->Query(
-                        L"SELECT InstanceID, HostResource FROM Msvm_StorageAllocationSettingData");
-                    const std::wstring ownPrefix = L"Microsoft:" + guid;
-                    for (auto const& row : sasd)
-                    {
-                        std::wstring iid = row.GetString(L"InstanceID").value_or(std::wstring{});
-                        if (iid.size() >= ownPrefix.size() &&
-                            _wcsnicmp(iid.c_str(), ownPrefix.c_str(), ownPrefix.size()) == 0)
-                            continue;   // belongs to the VM being deleted
-                        for (auto const& res : row.GetStringArray(L"HostResource"))
-                        {
-                            for (auto it = vhdFiles.begin(); it != vhdFiles.end();)
-                            {
-                                if (_wcsicmp(it->c_str(), res.c_str()) == 0)
-                                {
-                                    HyprvAppLog(L"[vmm] DestroyVM: keeping '%s' (used by %s)",
-                                        it->c_str(), iid.c_str());
-                                    it = vhdFiles.erase(it);
-                                }
-                                else ++it;
-                            }
-                        }
-                    }
-                }
-                catch (hyprv::wmi::WmiException const& e)
-                {
-                    // Can't prove the files are unshared → delete nothing.
-                    HyprvAppLog(L"[vmm] DestroyVM: shared-disk check failed (%s) — keeping all files",
-                        e.whatW.c_str());
-                    vhdFiles.clear();
-                }
+                // hyprv-hardened: delete the VM's disks AND their
+                // differencing-parent chain, but never a file another VM (or
+                // another VM's checkpoint / differencing child) still uses.
+                auto plan = PlanDiskDeletion(guid);
+                vhdFiles = plan.ok ? plan.toDelete : std::vector<std::wstring>{};
+                for (auto const& [f, why] : plan.kept)
+                    HyprvAppLog(L"[vmm] DestroyVM: keeping '%s' (%s)", f.c_str(), why.c_str());
+                if (!plan.ok)
+                    HyprvAppLog(L"[vmm] DestroyVM: disk plan failed — keeping all files");
                 HyprvAppLog(L"[vmm] DestroyVM: will delete %zu VHD file(s) after destroy",
                     vhdFiles.size());
             }

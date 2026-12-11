@@ -164,6 +164,20 @@ namespace hyprv::app::vm
         // the Delete confirmation.
         bool DestroyVM(std::wstring const& guid, bool deleteVhds = false);
 
+        // hyprv-hardened: which disk files "Delete VM + delete the virtual hard
+        // disks" would remove. Candidates = every VHD/VHDX attached to the VM
+        // plus its differencing-parent chain. A file is KEPT when another VM,
+        // or a checkpoint of another VM, references it directly or through its
+        // own parent chain. ok=false (and nothing deletable) if any lookup
+        // failed: in doubt, nothing is deleted.
+        struct DiskDeletionPlan
+        {
+            bool                                              ok = false;
+            std::vector<std::wstring>                         toDelete;
+            std::vector<std::pair<std::wstring, std::wstring>> kept;   // file, reason
+        };
+        DiskDeletionPlan PlanDiskDeletion(std::wstring const& guid);
+
         // ---- New VM creation (the welcome-page "New VM..." wizard) ---------
         // Everything the wizard collects. The orchestration is one new WMI
         // write (DefineSystem) plus a sequence of already-verified Add*/Set*

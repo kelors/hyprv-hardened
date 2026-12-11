@@ -398,6 +398,29 @@ namespace hyprv::app::ui
                 L"This removes the VM's configuration and snapshots. By default its "
                 L"virtual hard disks are left on disk — tick the box below to delete "
                 L"those files too (this cannot be undone).";
+            // hyprv-hardened: say exactly which files the checkbox would delete
+            // (attached disks + their differencing parents) and which are kept
+            // because another VM uses them.
+            {
+                auto plan = hyprv::app::vm::VMManager::Instance().PlanDiskDeletion(guid);
+                if (!plan.ok)
+                    body += L"\n\nThe disk files could not be analysed, so none would be deleted.";
+                else
+                {
+                    if (!plan.toDelete.empty())
+                    {
+                        body += L"\n\nFiles deleted if the box is ticked:";
+                        for (auto const& f : plan.toDelete) body += L"\n\x2022 " + f;
+                    }
+                    else
+                        body += L"\n\nNo disk file would be deleted.";
+                    if (!plan.kept.empty())
+                    {
+                        body += L"\n\nAlways kept (used by another VM):";
+                        for (auto const& [f, why] : plan.kept) body += L"\n\x2022 " + f;
+                    }
+                }
+            }
             // Checkbox variant: the user opts in to deleting the VHD files.
             // Defaults OFF so a careless click never erases disks. Pass-through
             // (physical) disks are never deleted (no file).

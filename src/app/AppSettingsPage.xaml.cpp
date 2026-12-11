@@ -1083,7 +1083,10 @@ namespace winrt::hyprv_app::implementation
             STARTUPINFOW si{};
             si.cb = sizeof(si);
             PROCESS_INFORMATION pi{};
-            if (CreateProcessW(exePath, nullptr, nullptr, nullptr,
+            // --after-restart: the new process waits for this one to exit
+            // instead of hitting the single-instance guard (hyprv-hardened).
+            std::wstring cmd = L"\"" + std::wstring{ exePath } + L"\" --after-restart";
+            if (CreateProcessW(exePath, cmd.data(), nullptr, nullptr,
                                FALSE, 0, nullptr, nullptr, &si, &pi))
             {
                 CloseHandle(pi.hProcess);

@@ -3,7 +3,7 @@
 All notable changes of this fork compared with upstream
 [jxy-s/hyprv](https://github.com/jxy-s/hyprv) (based on upstream commit `26ffce7`).
 
-## [v1.3.0-hardened] - 2026-12-11
+## [v1.4.0-hardened] - 2026-12-11
 
 ### Changed
 - **Renamed to "HyprV Hardnd"**: executable (`HyprV Hardnd.exe`), window title, Start-menu and
@@ -11,7 +11,12 @@ All notable changes of this fork compared with upstream
   assets (`HyprV-Hardnd-Setup-x64.exe`, `HyprV-Hardnd-x64.zip`). The installer silently removes a
   previous "hyprv-hardened" install first; settings (`%LOCALAPPDATA%\hyprv`) are kept.
 
+- **New VM dialog:** the virtual TPM option is now a regular form row ("Virtual TPM"), right
+  under Generation, and is disabled when Generation 1 is selected.
+
 ### Fixes
+- **"Restart now"** (App settings) works again with the single-instance guard: the new process
+  waits for the old one to exit instead of just focusing it.
 - **Window larger than the screen on first launch:** with no saved size, the window now opens at
   80 % of the monitor's work area, centred; a saved size/position that no longer fits (e.g. saved
   on a bigger monitor) is clamped to the work area.

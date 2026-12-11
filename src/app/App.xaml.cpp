@@ -70,19 +70,35 @@ namespace
         CloseHandle(map);
     }
 
-    // Returns false if another instance is already running (it was activated).
-    bool AcquireSingleInstance()
+    // Try to become the single instance. False if another one holds the mutex.
+    bool TryCreateInstanceMutex()
     {
         auto sa = ReadableByAllSa();
-        g_instanceMutex = CreateMutexW(sa.lpSecurityDescriptor ? &sa : nullptr, FALSE, kInstanceMutexName);
+        HANDLE h = CreateMutexW(sa.lpSecurityDescriptor ? &sa : nullptr, FALSE, kInstanceMutexName);
         DWORD err = GetLastError();
         if (sa.lpSecurityDescriptor) LocalFree(sa.lpSecurityDescriptor);
-        if (err == ERROR_ALREADY_EXISTS || (!g_instanceMutex && err == ERROR_ACCESS_DENIED))
+        if (err == ERROR_ALREADY_EXISTS || (!h && err == ERROR_ACCESS_DENIED))
         {
-            ActivateExistingInstance();
+            if (h) CloseHandle(h);
             return false;
         }
+        g_instanceMutex = h;
         return true;
+    }
+
+    // Returns false if another instance is already running (it was activated).
+    // Started by "Restart now" (--after-restart): wait up to 10 s for the
+    // previous process to exit instead of activating it.
+    bool AcquireSingleInstance()
+    {
+        const bool afterRestart = wcsstr(GetCommandLineW(), L"--after-restart") != nullptr;
+        for (int i = 0; i < (afterRestart ? 50 : 1); ++i)
+        {
+            if (TryCreateInstanceMutex()) return true;
+            if (afterRestart) Sleep(200);
+        }
+        ActivateExistingInstance();
+        return false;
     }
 
     void ReleaseSingleInstance()

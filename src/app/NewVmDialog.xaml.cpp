@@ -301,6 +301,20 @@ namespace winrt::hyprv_app::implementation
         }
     }
 
+    // hyprv-hardened: the virtual TPM is Generation 2 only — disable (and
+    // untick) the checkbox when Generation 1 is picked.
+    void NewVmDialog::OnGenerationChanged(
+        Windows::Foundation::IInspectable const&,
+        Microsoft::UI::Xaml::Controls::SelectionChangedEventArgs const&)
+    {
+        const bool gen2 = !(genCombo() && genCombo().SelectedIndex() == 1);
+        if (auto cb = tpmCheck())
+        {
+            if (!gen2) cb.IsChecked(false);
+            cb.IsEnabled(gen2);
+        }
+    }
+
     void NewVmDialog::OnDiskModeChanged(
         Windows::Foundation::IInspectable const&,
         Microsoft::UI::Xaml::Controls::SelectionChangedEventArgs const&)

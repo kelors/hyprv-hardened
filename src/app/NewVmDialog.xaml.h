@@ -30,6 +30,8 @@ namespace winrt::hyprv_app::implementation
         // XAML event handlers — public so the generated .g.cpp can bind them.
         void OnDiskModeChanged(Windows::Foundation::IInspectable const&,
                                Microsoft::UI::Xaml::Controls::SelectionChangedEventArgs const&);
+        void OnGenerationChanged(Windows::Foundation::IInspectable const&,
+                                 Microsoft::UI::Xaml::Controls::SelectionChangedEventArgs const&);
         void OnNameChanged(Windows::Foundation::IInspectable const&,
                            Microsoft::UI::Xaml::Controls::TextChangedEventArgs const&);
         // A "common amount" preset was picked — fill the startup-memory box

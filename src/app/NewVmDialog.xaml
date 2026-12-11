@@ -100,6 +100,7 @@
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
 
                         <TextBlock Grid.Row="0" Grid.Column="0" Text="Name"
@@ -116,18 +117,26 @@
                                   x:Name="genCombo"
                                   FontSize="12" MinHeight="28"
                                   HorizontalAlignment="Left" Width="240"
-                                  SelectedIndex="0">
+                                  SelectedIndex="0"
+                                  SelectionChanged="OnGenerationChanged">
                             <ComboBoxItem Content="Generation 2" />
                             <ComboBoxItem Content="Generation 1" />
                         </ComboBox>
+
+                        <!-- hyprv-hardened: virtual TPM (Gen 2 only), same row
+                             layout as "Dynamic memory". -->
+                        <TextBlock Grid.Row="2" Grid.Column="0" Text="Virtual TPM"
+                                   Style="{StaticResource FieldLabel}" />
+                        <CheckBox Grid.Row="2" Grid.Column="1"
+                                  x:Name="tpmCheck"
+                                  IsChecked="False"
+                                  Content="Enable TPM (e.g. required by Windows 11)"
+                                  FontSize="12" MinHeight="26"
+                                  VerticalAlignment="Center"
+                                  ToolTipService.ToolTip="Generation 2 only. Hyper-V protects the TPM with a key stored on this host." />
                     </Grid>
                     <TextBlock Style="{StaticResource HintText}"
-                               Text="Generation 2 uses UEFI firmware with Secure Boot and suits modern 64-bit guests. Generation 1 uses legacy BIOS for older operating systems. This cannot be changed later." />
-                    <CheckBox x:Name="tpmCheck"
-                              Content="Enable a virtual TPM (needed for Windows 11)"
-                              FontSize="12" MinHeight="28" IsChecked="False" />
-                    <TextBlock Style="{StaticResource HintText}"
-                               Text="Generation 2 only. Hyper-V protects the TPM with a key stored on this host (a local key protector is created if none exists)." />
+                               Text="Generation 2 uses UEFI firmware with Secure Boot and suits modern 64-bit guests (a virtual TPM is Generation 2 only). Generation 1 uses legacy BIOS for older operating systems. This cannot be changed later." />
 
                     <!-- MEMORY + PROCESSOR -->
                     <TextBlock Text="Memory and processor"

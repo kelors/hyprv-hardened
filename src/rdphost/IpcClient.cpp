@@ -161,6 +161,12 @@ namespace hyprv::rdphost
                 }
                 HyprvLog(L"[ipc] rx got type=%u size=%u", h.type, h.payloadSize);
 
+                // Hardening: refuse absurd frames instead of allocating up to 4 GiB.
+                if (h.payloadSize > (16u * 1024u * 1024u))
+                {
+                    HyprvLog(L"[ipc] rx frame too large (%u) — dropping connection", h.payloadSize);
+                    break;
+                }
                 auto msg = std::make_unique<IpcMessage>();
                 msg->header = h;
                 if (h.payloadSize > 0)

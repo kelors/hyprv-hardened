@@ -13,6 +13,7 @@
 
 #include <chrono>
 #include <cmath>
+#include <limits>
 #include <coroutine>
 #include <cwctype>
 #include <iterator>
@@ -20,6 +21,21 @@
 #include <string>
 
 extern void HyprvAppLog(const wchar_t* fmt, ...);
+
+namespace
+{
+    // Hardening: a cleared NumberBox returns NaN, and casting NaN (or an
+    // out-of-range double) to an integer is undefined behaviour — the
+    // garbage was then sent to Hyper-V. Keep the original value instead.
+    template <typename T>
+    T NumOr(double v, T fallback) noexcept
+    {
+        if (std::isnan(v) || v < 0.0 ||
+            v > static_cast<double>((std::numeric_limits<T>::max)()))
+            return fallback;
+        return static_cast<T>(v);
+    }
+}
 
 using namespace winrt;
 using namespace winrt::Microsoft::UI::Xaml;
@@ -390,8 +406,13 @@ namespace winrt::hyprv_app::implementation
                     int lo = std::stoi(t.substr(0, dash));
                     int hi = std::stoi(t.substr(dash + 1));
                     if (lo > hi) std::swap(lo, hi);
+                    // Hardening: clamp to the valid VLAN range BEFORE looping
+                    // (a range like 1-2147483647 used to overflow `x` and spin
+                    // the UI thread forever).
+                    lo = (std::max)(lo, 1);
+                    hi = (std::min)(hi, 4094);
                     for (int x = lo; x <= hi; ++x)
-                        if (x >= 1 && x <= 4094) out.push_back(static_cast<uint16_t>(x));
+                        out.push_back(static_cast<uint16_t>(x));
                 }
                 else
                 {
@@ -2680,11 +2701,11 @@ namespace winrt::hyprv_app::implementation
             co_return;
         }
 
-        p.newMem.startupMb       = memStartupBox()    ? static_cast<uint64_t>(memStartupBox().Value())    : m_origMemory.startupMb;
+        p.newMem.startupMb       = memStartupBox()    ? NumOr<uint64_t>(memStartupBox().Value(), m_origMemory.startupMb)    : m_origMemory.startupMb;
         p.newMem.dynamicEnabled  = memDynamicToggle() ? memDynamicToggle().IsOn()                          : m_origMemory.dynamicEnabled;
-        p.newMem.minMb           = memMinBox()        ? static_cast<uint64_t>(memMinBox().Value())        : m_origMemory.minMb;
-        p.newMem.maxMb           = memMaxBox()        ? static_cast<uint64_t>(memMaxBox().Value())        : m_origMemory.maxMb;
-        p.newMem.targetBufferPct = memBufferBox()     ? static_cast<uint32_t>(memBufferBox().Value())     : m_origMemory.targetBufferPct;
+        p.newMem.minMb           = memMinBox()        ? NumOr<uint64_t>(memMinBox().Value(), m_origMemory.minMb)        : m_origMemory.minMb;
+        p.newMem.maxMb           = memMaxBox()        ? NumOr<uint64_t>(memMaxBox().Value(), m_origMemory.maxMb)        : m_origMemory.maxMb;
+        p.newMem.targetBufferPct = memBufferBox()     ? NumOr<uint32_t>(memBufferBox().Value(), m_origMemory.targetBufferPct)     : m_origMemory.targetBufferPct;
         // Weight slider: only treat it as changed when the user moved off the
         // loaded value (so a no-touch Save preserves a non-100-aligned original).
         if (memWeightSlider())
@@ -2697,7 +2718,7 @@ namespace winrt::hyprv_app::implementation
         else
             p.newMem.priority = m_origMemory.priority;
         p.newMem.maxMemoryPerNumaNodeMb = numaMaxMemoryBox()
-            ? static_cast<uint64_t>(numaMaxMemoryBox().Value()) : m_origMemory.maxMemoryPerNumaNodeMb;
+            ? NumOr<uint64_t>(numaMaxMemoryBox().Value(), m_origMemory.maxMemoryPerNumaNodeMb) : m_origMemory.maxMemoryPerNumaNodeMb;
         p.memChanged =
             p.newMem.startupMb       != m_origMemory.startupMb      ||
             p.newMem.dynamicEnabled  != m_origMemory.dynamicEnabled ||
@@ -2708,20 +2729,20 @@ namespace winrt::hyprv_app::implementation
             p.newMem.maxMemoryPerNumaNodeMb != m_origMemory.maxMemoryPerNumaNodeMb;
 
         // Reserve/Limit boxes are 0..100 %; convert back to raw WMI (×1000).
-        p.newCpu.count          = cpuCountBox()       ? static_cast<uint16_t>(cpuCountBox().Value())                       : m_origProcessor.count;
-        p.newCpu.reservationPct = cpuReservationBox() ? static_cast<uint64_t>(std::llround(cpuReservationBox().Value() * 1000.0)) : m_origProcessor.reservationPct;
-        p.newCpu.limitPct       = cpuLimitBox()       ? static_cast<uint64_t>(std::llround(cpuLimitBox().Value() * 1000.0))       : m_origProcessor.limitPct;
-        p.newCpu.weight         = cpuWeightBox()      ? static_cast<uint32_t>(cpuWeightBox().Value())                      : m_origProcessor.weight;
+        p.newCpu.count          = cpuCountBox()       ? NumOr<uint16_t>(cpuCountBox().Value(), m_origProcessor.count)                       : m_origProcessor.count;
+        p.newCpu.reservationPct = cpuReservationBox() ? NumOr<uint64_t>(std::round(cpuReservationBox().Value() * 1000.0), m_origProcessor.reservationPct) : m_origProcessor.reservationPct;
+        p.newCpu.limitPct       = cpuLimitBox()       ? NumOr<uint64_t>(std::round(cpuLimitBox().Value() * 1000.0), m_origProcessor.limitPct)       : m_origProcessor.limitPct;
+        p.newCpu.weight         = cpuWeightBox()      ? NumOr<uint32_t>(cpuWeightBox().Value(), m_origProcessor.weight)                      : m_origProcessor.weight;
         {
             auto ic = cpuCompatCheck() ? cpuCompatCheck().IsChecked() : nullptr;
             p.newCpu.limitProcessorFeatures = ic ? ic.Value() : m_origProcessor.limitProcessorFeatures;
         }
         p.newCpu.maxProcessorsPerNumaNode = numaMaxProcsBox()
-            ? static_cast<uint64_t>(numaMaxProcsBox().Value()) : m_origProcessor.maxProcessorsPerNumaNode;
+            ? NumOr<uint64_t>(numaMaxProcsBox().Value(), m_origProcessor.maxProcessorsPerNumaNode) : m_origProcessor.maxProcessorsPerNumaNode;
         p.newCpu.maxNumaNodesPerSocket    = numaMaxNodesBox()
-            ? static_cast<uint64_t>(numaMaxNodesBox().Value()) : m_origProcessor.maxNumaNodesPerSocket;
+            ? NumOr<uint64_t>(numaMaxNodesBox().Value(), m_origProcessor.maxNumaNodesPerSocket) : m_origProcessor.maxNumaNodesPerSocket;
         p.newCpu.hwThreadsPerCore         = numaThreadsBox()
-            ? static_cast<uint64_t>(numaThreadsBox().Value()) : m_origProcessor.hwThreadsPerCore;
+            ? NumOr<uint64_t>(numaThreadsBox().Value(), m_origProcessor.hwThreadsPerCore) : m_origProcessor.hwThreadsPerCore;
         p.cpuChanged =
             p.newCpu.count          != m_origProcessor.count          ||
             p.newCpu.reservationPct != m_origProcessor.reservationPct ||

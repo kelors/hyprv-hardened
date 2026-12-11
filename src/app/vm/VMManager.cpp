@@ -2175,6 +2175,43 @@ namespace hyprv::app::vm
                 for (auto const& d : GetHardDisks(guid))
                     if (!d.isPassthrough && !d.path.empty())
                         vhdFiles.push_back(d.path);
+
+                // Hardening: never delete a disk file that another VM (or a
+                // checkpoint of another VM) still references. Previously a
+                // VHDX shared between two VMs was deleted with this one.
+                try
+                {
+                    auto sasd = m_scope->Query(
+                        L"SELECT InstanceID, HostResource FROM Msvm_StorageAllocationSettingData");
+                    const std::wstring ownPrefix = L"Microsoft:" + guid;
+                    for (auto const& row : sasd)
+                    {
+                        std::wstring iid = row.GetString(L"InstanceID").value_or(std::wstring{});
+                        if (iid.size() >= ownPrefix.size() &&
+                            _wcsnicmp(iid.c_str(), ownPrefix.c_str(), ownPrefix.size()) == 0)
+                            continue;   // belongs to the VM being deleted
+                        for (auto const& res : row.GetStringArray(L"HostResource"))
+                        {
+                            for (auto it = vhdFiles.begin(); it != vhdFiles.end();)
+                            {
+                                if (_wcsicmp(it->c_str(), res.c_str()) == 0)
+                                {
+                                    HyprvAppLog(L"[vmm] DestroyVM: keeping '%s' (used by %s)",
+                                        it->c_str(), iid.c_str());
+                                    it = vhdFiles.erase(it);
+                                }
+                                else ++it;
+                            }
+                        }
+                    }
+                }
+                catch (hyprv::wmi::WmiException const& e)
+                {
+                    // Can't prove the files are unshared → delete nothing.
+                    HyprvAppLog(L"[vmm] DestroyVM: shared-disk check failed (%s) — keeping all files",
+                        e.whatW.c_str());
+                    vhdFiles.clear();
+                }
                 HyprvAppLog(L"[vmm] DestroyVM: will delete %zu VHD file(s) after destroy",
                     vhdFiles.size());
             }
@@ -2555,7 +2592,8 @@ namespace hyprv::app::vm
             }
             Sleep(100);
         }
-        return { false, L"Job timed out" };
+        return { false, L"The Hyper-V operation is still running after 60 seconds "
+                        L"(it may still complete — check the VM in Hyper-V Manager)." };
     }
 
     // Private helper: fetch the Msvm_MemorySettingData (or other resource

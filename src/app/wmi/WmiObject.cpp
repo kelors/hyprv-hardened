@@ -225,6 +225,21 @@ namespace hyprv::wmi
     {
         CComVariant v;
         if (!GetVariant(name, &v)) return std::nullopt;
+        // Hardening/bugfix: CIM REFERENCE properties and out-params (e.g. the
+        // `Job` returned by almost every Hyper-V method) arrive as a __PATH
+        // string, not an embedded object. They used to come back empty here,
+        // so WaitForJob() returned "success" immediately and every async
+        // failure was silently lost. Resolve the path through our scope.
+        if (v.vt == VT_BSTR && v.bstrVal && *v.bstrVal && m_scope)
+        {
+            try
+            {
+                WmiObject resolved = m_scope->GetByPath(v.bstrVal);
+                if (resolved) return resolved;
+            }
+            catch (...) {}
+            return std::nullopt;
+        }
         if (v.vt != VT_UNKNOWN || !v.punkVal) return std::nullopt;
         CComPtr<IWbemClassObject> obj;
         if (FAILED(v.punkVal->QueryInterface(IID_PPV_ARGS(&obj))) || !obj) return std::nullopt;

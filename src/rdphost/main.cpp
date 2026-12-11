@@ -13,6 +13,7 @@
 
 #include <cstdarg>
 #include <cstdio>
+#include <deque>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -85,6 +86,14 @@ namespace
 
     HWND     g_top  = nullptr;
     RdpHost* g_host = nullptr;
+
+    // Hardening: received IPC messages are queued here and the window
+    // message only says "queue non-empty". Previously the message's WPARAM
+    // carried a raw IpcMessage* that the handler deleted, so any process on
+    // the desktop could post WM_USER+100 with an arbitrary pointer and make
+    // us free it.
+    std::mutex                               g_ipcQueueLock;
+    std::deque<std::unique_ptr<IpcMessage>>  g_ipcQueue;
 
     // Decode the trailing UTF-8 server/domain/username bytes that follow an
     // RdpOptions payload (in that order). username is v3 — absent (userByteLen=0)
@@ -201,8 +210,18 @@ namespace
 
         case WM_HYPRV_IPC_RECEIVED:
         {
-            std::unique_ptr<IpcMessage> msg(reinterpret_cast<IpcMessage*>(w));
-            DispatchIpcMessage(*msg);
+            // Drain the queue; WPARAM/LPARAM are ignored (see g_ipcQueue).
+            for (;;)
+            {
+                std::unique_ptr<IpcMessage> msg;
+                {
+                    std::lock_guard<std::mutex> lk(g_ipcQueueLock);
+                    if (g_ipcQueue.empty()) break;
+                    msg = std::move(g_ipcQueue.front());
+                    g_ipcQueue.pop_front();
+                }
+                DispatchIpcMessage(*msg);
+            }
             return 0;
         }
 
@@ -320,7 +339,14 @@ int APIENTRY wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR cmdLine, int)
     ipc.Send(ipc::C2P::HwndReady, &ready, sizeof(ready));
 
     ipc.StartReceiveLoop(
-        [](IpcMessage* msg) { PostMessageW(g_top, WM_HYPRV_IPC_RECEIVED, reinterpret_cast<WPARAM>(msg), 0); },
+        [](IpcMessage* msg)
+        {
+            {
+                std::lock_guard<std::mutex> lk(g_ipcQueueLock);
+                g_ipcQueue.emplace_back(msg);
+            }
+            PostMessageW(g_top, WM_HYPRV_IPC_RECEIVED, 0, 0);
+        },
         []                  { PostMessageW(g_top, WM_HYPRV_PIPE_DISCONNECTED, 0, 0); });
 
     // Parent has completed SpawnAndHandshake (because it consumed HwndReady)

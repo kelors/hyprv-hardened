@@ -171,7 +171,10 @@ namespace hyprv::app::ui
         dlg.XamlRoot(root);
         dlg.RequestedTheme(theme);
         winrt::hyprv_app::implementation::PopupSuppressionScope suppress(window.get());
-        co_await dlg.ShowAsync();
+        // ShowAsync throws if another ContentDialog is open; don't let it
+        // escape this fire_and_forget coroutine (that terminates the app).
+        try { co_await dlg.ShowAsync(); }
+        catch (...) { HyprvAppLog(L"[dialog] VM settings ShowAsync threw (another dialog open?)"); co_return; }
         // If the Save changed this VM's RDP options, reconnect its live session
         // so the change applies without a manual close + reopen.
         if (impl->RdpOptionsChanged())

@@ -2,6 +2,7 @@
 
 #include <objbase.h>
 #include <combaseapi.h>
+#include <sddl.h>             // hardening: pipe DACL (ConvertStringSecurityDescriptorToSecurityDescriptorW)
 
 #include <atomic>
 #include <cstdio>
@@ -19,7 +20,7 @@ namespace hyprv::app
     namespace
     {
         constexpr DWORD kPipeBuf       = 64 * 1024;
-        constexpr DWORD kHandshakeWait = 5000;       // ms — child must connect this fast
+        constexpr DWORD kHandshakeWait = 15000;      // ms — child must connect + report its HWND this fast (hardening: now enforced)
         constexpr DWORD kShutdownWait  = 2000;       // ms — wait before TerminateProcess
 
         // mstscax's UpdateSessionDisplaySettings rejects an arbitrary
@@ -102,6 +103,75 @@ namespace hyprv::app
                 remaining -= got;
             }
             return true;
+        }
+
+        // Hardening: bounded variant of ReadExact for the startup handshake.
+        // The plain ReadExact blocks forever; during SpawnAndHandshake that
+        // ran on the UI thread, so a child that died (or a pipe intruder that
+        // never answered) froze the whole app permanently.
+        bool ReadExactTimeout(HANDLE pipe, void* buf, uint32_t bytes, ULONGLONG deadline)
+        {
+            auto* p = static_cast<uint8_t*>(buf);
+            uint32_t remaining = bytes;
+            while (remaining > 0)
+            {
+                const ULONGLONG now = GetTickCount64();
+                if (now >= deadline) return false;
+                OVERLAPPED ov{};
+                ov.hEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+                if (!ov.hEvent) return false;
+                BOOL ok = ReadFile(pipe, p, remaining, nullptr, &ov);
+                if (!ok && GetLastError() != ERROR_IO_PENDING)
+                {
+                    CloseHandle(ov.hEvent);
+                    return false;
+                }
+                if (WaitForSingleObject(ov.hEvent, static_cast<DWORD>(deadline - now)) != WAIT_OBJECT_0)
+                {
+                    CancelIoEx(pipe, &ov);
+                    DWORD dummy = 0;
+                    GetOverlappedResult(pipe, &ov, &dummy, TRUE);   // let the cancel complete
+                    CloseHandle(ov.hEvent);
+                    return false;
+                }
+                DWORD got = 0;
+                ok = GetOverlappedResult(pipe, &ov, &got, FALSE);
+                CloseHandle(ov.hEvent);
+                if (!ok || got == 0) return false;
+                p += got;
+                remaining -= got;
+            }
+            return true;
+        }
+
+        // Hardening: DACL for the IPC pipe — only the current user and SYSTEM
+        // (the default DACL also grants read to Everyone / Anonymous).
+        // Returns nullptr on failure (caller then falls back to the default).
+        PSECURITY_DESCRIPTOR MakeOwnerOnlyPipeSd()
+        {
+            HANDLE token = nullptr;
+            if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token)) return nullptr;
+            DWORD len = 0;
+            GetTokenInformation(token, TokenUser, nullptr, 0, &len);
+            std::vector<uint8_t> buf(len ? len : 1);
+            PSECURITY_DESCRIPTOR sd = nullptr;
+            if (len && GetTokenInformation(token, TokenUser, buf.data(), len, &len))
+            {
+                auto* tu = reinterpret_cast<TOKEN_USER*>(buf.data());
+                LPWSTR sidStr = nullptr;
+                if (ConvertSidToStringSidW(tu->User.Sid, &sidStr))
+                {
+                    std::wstring sddl = L"D:P(A;;GA;;;SY)(A;;GA;;;";
+                    sddl += sidStr;
+                    sddl += L")";
+                    LocalFree(sidStr);
+                    if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(
+                            sddl.c_str(), SDDL_REVISION_1, &sd, nullptr))
+                        sd = nullptr;
+                }
+            }
+            CloseHandle(token);
+            return sd;   // free with LocalFree
         }
 
         bool WriteExact(HANDLE pipe, void const* buf, uint32_t bytes)
@@ -205,10 +275,15 @@ namespace hyprv::app
             const auto id = MakeUniqueId();
             const auto pipeName = std::wstring(hyprv::ipc::kPipeNamePrefix) + id;
 
+            // Hardening: owner-only DACL, refuse remote (SMB) clients, and
+            // fail if someone already created a pipe with this name.
+            PSECURITY_DESCRIPTOR pipeSd = MakeOwnerOnlyPipeSd();
+            SECURITY_ATTRIBUTES pipeSa{ sizeof(pipeSa), pipeSd, FALSE };
             pipe = CreateNamedPipeW(pipeName.c_str(),
-                PIPE_ACCESS_DUPLEX | FILE_FLAG_OVERLAPPED,
-                PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT,
-                1, kPipeBuf, kPipeBuf, 0, nullptr);
+                PIPE_ACCESS_DUPLEX | FILE_FLAG_OVERLAPPED | FILE_FLAG_FIRST_PIPE_INSTANCE,
+                PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS,
+                1, kPipeBuf, kPipeBuf, 0, pipeSd ? &pipeSa : nullptr);
+            if (pipeSd) LocalFree(pipeSd);
             HyprvAppLog(L"[hc] CreateNamedPipe '%s' -> %p", pipeName.c_str(), pipe);
             if (pipe == INVALID_HANDLE_VALUE) return false;
 
@@ -256,13 +331,27 @@ namespace hyprv::app
 
             // Wait for the child to open its end. Pipe is OVERLAPPED, so
             // ConnectNamedPipe returns ERROR_IO_PENDING and we wait on the event.
+            // Hardening: bounded wait (was INFINITE on the UI thread). Also
+            // stop waiting as soon as the child process exits.
+            const ULONGLONG deadline = GetTickCount64() + kHandshakeWait;
             OVERLAPPED ov{};
             ov.hEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+            if (!ov.hEvent) return false;
             BOOL r = ConnectNamedPipe(pipe, &ov);
             DWORD err = r ? 0 : GetLastError();
             if (!r && err == ERROR_IO_PENDING)
             {
-                WaitForSingleObject(ov.hEvent, INFINITE);
+                HANDLE waits[2] = { ov.hEvent, procInfo.hProcess };
+                DWORD wr = WaitForMultipleObjects(2, waits, FALSE, kHandshakeWait);
+                if (wr != WAIT_OBJECT_0)
+                {
+                    HyprvAppLog(L"[hc] ConnectNamedPipe: child did not connect (wait=%lu)", wr);
+                    CancelIoEx(pipe, &ov);
+                    DWORD dummy = 0;
+                    GetOverlappedResult(pipe, &ov, &dummy, TRUE);
+                    CloseHandle(ov.hEvent);
+                    return false;
+                }
                 DWORD dummy = 0;
                 r = GetOverlappedResult(pipe, &ov, &dummy, FALSE);
                 err = r ? 0 : GetLastError();
@@ -270,6 +359,18 @@ namespace hyprv::app
             CloseHandle(ov.hEvent);
             HyprvAppLog(L"[hc] ConnectNamedPipe ret=%d err=%lu", r ? 1 : 0, err);
             if (!r && err != ERROR_PIPE_CONNECTED) return false;
+
+            // Hardening: make sure the peer really is the child we spawned.
+            {
+                ULONG clientPid = 0;
+                if (!GetNamedPipeClientProcessId(pipe, &clientPid) ||
+                    clientPid != procInfo.dwProcessId)
+                {
+                    HyprvAppLog(L"[hc] pipe client pid=%lu is not our child pid=%lu — refusing",
+                        clientPid, procInfo.dwProcessId);
+                    return false;
+                }
+            }
 
             // Send Hello (we're the server / parent — child sends HelloAck back).
             hyprv::ipc::Hello hello{
@@ -279,19 +380,19 @@ namespace hyprv::app
 
             // Read HelloAck.
             hyprv::ipc::Header h{};
-            if (!ReadExact(pipe, &h, sizeof(h))) return false;
+            if (!ReadExactTimeout(pipe, &h, sizeof(h), deadline)) return false;
             if (h.type != static_cast<uint8_t>(hyprv::ipc::C2P::HelloAck)) return false;
             if (h.payloadSize != sizeof(hyprv::ipc::HelloAck)) return false;
             hyprv::ipc::HelloAck ack{};
-            if (!ReadExact(pipe, &ack, sizeof(ack))) return false;
+            if (!ReadExactTimeout(pipe, &ack, sizeof(ack), deadline)) return false;
             if (ack.status != 0) return false;
 
             // Read HwndReady.
-            if (!ReadExact(pipe, &h, sizeof(h))) return false;
+            if (!ReadExactTimeout(pipe, &h, sizeof(h), deadline)) return false;
             if (h.type != static_cast<uint8_t>(hyprv::ipc::C2P::HwndReady)) return false;
             if (h.payloadSize != sizeof(hyprv::ipc::HwndReady)) return false;
             hyprv::ipc::HwndReady hr{};
-            if (!ReadExact(pipe, &hr, sizeof(hr))) return false;
+            if (!ReadExactTimeout(pipe, &hr, sizeof(hr), deadline)) return false;
             childHwnd = reinterpret_cast<HWND>(static_cast<uintptr_t>(hr.hwnd));
             return childHwnd != nullptr;
         }
@@ -434,6 +535,12 @@ namespace hyprv::app
                     HyprvAppLog(L"[rx] got header type=%u size=%u", h.type, h.payloadSize);
 
                     std::vector<uint8_t> payload;
+                    // Hardening: refuse absurd frames instead of allocating up to 4 GiB.
+                    if (h.payloadSize > (16u * 1024u * 1024u))
+                    {
+                        HyprvAppLog(L"[hc] rx frame too large (%u) — dropping", h.payloadSize);
+                        break;
+                    }
                     if (h.payloadSize > 0)
                     {
                         payload.resize(h.payloadSize);

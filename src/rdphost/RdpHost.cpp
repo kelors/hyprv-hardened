@@ -508,11 +508,14 @@ namespace hyprv::rdphost
             adv7->put_RDPPort(opt.port ? opt.port : 3389);
             adv7->put_GrabFocusOnConnect(VARIANT_FALSE);
         }
-        // Server-identity verification: 0 = connect without warning even if the
-        // server cert can't be validated. Matches the VM-console leniency and
-        // suits homelab machines with self-signed certs. (A future per-host
-        // "warn on cert" setting could raise this to 2.)
-        adv6->put_AuthenticationLevel(0);
+        // Server-identity verification for REAL remote hosts.
+        // Hardening: was 0 (connect silently even if the server identity
+        // can't be verified), which allows a spoofed/MITM host to harvest the
+        // credentials the user types. 2 = "warn": mstscax shows its standard
+        // certificate warning and lets the user choose to continue or not
+        // (self-signed homelab hosts still work after confirming).
+        // The local VM-console path (localhost:2179) keeps its own setting.
+        adv6->put_AuthenticationLevel(2);
 
         // --- User-configurable RDP options (same mapping as the VM path) ---
         {

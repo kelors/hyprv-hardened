@@ -59,7 +59,9 @@ static FILE*      g_log = nullptr;
 static std::mutex g_logMutex;
 void HyprvAppLog(const wchar_t* fmt, ...)
 {
-    if (!hyprv::app::settings::Settings::Instance().LoggingEnabled())
+    // Lock-free gate: must not touch Settings::Instance()/m_lock (Settings
+    // logs while holding its lock and during its own construction).
+    if (!hyprv::app::settings::LoggingEnabledFast())
         return;
     std::lock_guard<std::mutex> lk(g_logMutex);
     if (!g_log)
@@ -67,8 +69,9 @@ void HyprvAppLog(const wchar_t* fmt, ...)
         // Sit next to settings.json for easy discoverability. The Settings
         // singleton creates the parent dir on first run, so by the time we
         // get here the path is guaranteed to exist.
-        auto path = hyprv::app::settings::Settings::Instance().FilePath()
-                        .parent_path() / L"hyprv.log";
+        auto dir = hyprv::app::settings::LogDirectory();
+        if (dir.empty()) return;
+        auto path = dir / L"hyprv.log";
         // _wfsopen with _SH_DENYWR (deny WRITE share) — leaves the file
         // readable while we have it open for write. tail -f / notepad /
         // VS Code can open and follow the log live. _wfopen_s opens with
@@ -1313,7 +1316,11 @@ namespace winrt::hyprv_app::implementation
         // The mstscax popup of any running VM tab paints above the XAML
         // composition surface; suppress popups while the modal is up.
         implementation::PopupSuppressionScope suppress(window.get());
-        auto result = co_await dlg.ShowAsync();
+        // ShowAsync throws if another ContentDialog is open; an exception
+        // escaping a fire_and_forget coroutine would terminate the app.
+        auto result = Microsoft::UI::Xaml::Controls::ContentDialogResult::None;
+        try { result = co_await dlg.ShowAsync(); }
+        catch (...) { HyprvAppLog(L"[dialog] ShowAsync threw (another dialog open?)"); co_return; }
         if (result == Microsoft::UI::Xaml::Controls::ContentDialogResult::Primary)
         {
             std::wstring guid = impl->CreatedVmGuid();
@@ -1927,7 +1934,11 @@ namespace winrt::hyprv_app::implementation
         auto impl = winrt::get_self<implementation::RemoteHostDialog>(dlg);
         impl->InitializeForEdit(address);
         implementation::PopupSuppressionScope suppress(window.get());
-        auto result = co_await dlg.ShowAsync();
+        // ShowAsync throws if another ContentDialog is open; an exception
+        // escaping a fire_and_forget coroutine would terminate the app.
+        auto result = Microsoft::UI::Xaml::Controls::ContentDialogResult::None;
+        try { result = co_await dlg.ShowAsync(); }
+        catch (...) { HyprvAppLog(L"[dialog] ShowAsync threw (another dialog open?)"); co_return; }
         if (result == Microsoft::UI::Xaml::Controls::ContentDialogResult::Primary)
         {
             std::wstring saved{ impl->SavedAddress() };

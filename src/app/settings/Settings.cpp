@@ -73,6 +73,24 @@ namespace hyprv::app::settings
 {
     using namespace winrt::Windows::Data::Json;
 
+    namespace
+    {
+        std::atomic<bool>     g_logEnabledFast{ false };
+        std::mutex            g_logDirLock;
+        std::filesystem::path g_logDir;
+    }
+
+    bool LoggingEnabledFast() noexcept
+    {
+        return g_logEnabledFast.load(std::memory_order_relaxed);
+    }
+
+    std::filesystem::path LogDirectory()
+    {
+        std::lock_guard<std::mutex> lk(g_logDirLock);
+        return g_logDir;
+    }
+
     Settings& Settings::Instance()
     {
         // C++11 guarantees thread-safe static-local initialization. The ctor
@@ -85,7 +103,17 @@ namespace hyprv::app::settings
     Settings::Settings()
         : m_path(LocalAppDataDir() / L"settings.json")
     {
-        Load();
+        {
+            std::lock_guard<std::mutex> lk(g_logDirLock);
+            g_logDir = m_path.parent_path();
+        }
+        // Hardening: a settings.json with a wrong value type (e.g. an object
+        // where a number is expected) makes the Json accessors throw; that
+        // exception used to escape the constructor and kill the app at every
+        // launch. Keep whatever was read so far + defaults for the rest.
+        try { Load(); }
+        catch (...) { HyprvAppLog(L"[settings] %s: invalid content, using defaults for unread values", m_path.c_str()); }
+        g_logEnabledFast.store(m_diagnostics.loggingEnabled);
         m_saveThread = std::thread([this] { SaveLoop(); });
     }
 
@@ -124,6 +152,7 @@ namespace hyprv::app::settings
             if (m_diagnostics.loggingEnabled == on) return;   // no change
             m_diagnostics.loggingEnabled = on;
         }
+        g_logEnabledFast.store(on);
         MarkDirty();
     }
 

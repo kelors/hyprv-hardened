@@ -55,7 +55,13 @@ namespace
         // dtor runs at coroutine end — `win` lives in the frame, so the
         // MainWindow stays alive for the Pop.
         winrt::hyprv_app::implementation::PopupSuppressionScope suppress(win.get());
-        auto res = co_await dlg.ShowAsync();
+        // ShowAsync throws if another ContentDialog is already open (WinUI
+        // allows only one) or the XamlRoot is null; in a fire_and_forget
+        // coroutine an escaping exception terminates the process. Treat it
+        // as "not confirmed".
+        ContentDialogResult res = ContentDialogResult::None;
+        try { res = co_await dlg.ShowAsync(); }
+        catch (...) { HyprvAppLog(L"[confirm] ShowAsync threw (another dialog open?) — action NOT run"); co_return; }
         if (res == ContentDialogResult::Primary && action) action();
     }
 
@@ -98,7 +104,9 @@ namespace
         dlg.XamlRoot(root);
         dlg.RequestedTheme(parentTheme);
         winrt::hyprv_app::implementation::PopupSuppressionScope suppress(win.get());
-        auto res = co_await dlg.ShowAsync();
+        ContentDialogResult res = ContentDialogResult::None;
+        try { res = co_await dlg.ShowAsync(); }
+        catch (...) { HyprvAppLog(L"[confirm] ShowAsync threw (another dialog open?) — action NOT run"); co_return; }
         if (res == ContentDialogResult::Primary && action)
         {
             auto r = check.IsChecked();
@@ -224,11 +232,11 @@ namespace hyprv::app::ui
         auto win = weakWindow.get();
         if (!win)
         {
-            // Window gone but the action was still requested. Best-effort
-            // run — better than silently dropping the click.
-            HyprvAppLog(L"[confirm] key=%s window gone — running action",
+            // Window gone: we cannot ask the user, so FAIL CLOSED. A
+            // destructive action must never run without the confirmation
+            // the user asked for (hardening: previously ran the action).
+            HyprvAppLog(L"[confirm] key=%s window gone — action NOT run",
                 actionKey.c_str());
-            if (action) action();
             return;
         }
         auto root = win->Content() ? win->Content().XamlRoot() : nullptr;
@@ -275,9 +283,9 @@ namespace hyprv::app::ui
         auto win = weakWindow.get();
         if (!win)
         {
-            HyprvAppLog(L"[confirm] key=%s window gone — running action (checked=%d)",
-                actionKey.c_str(), checkboxInitiallyChecked ? 1 : 0);
-            if (action) action(checkboxInitiallyChecked);
+            // Window gone: fail closed (see ConfirmAndAct).
+            HyprvAppLog(L"[confirm] key=%s window gone — action NOT run",
+                actionKey.c_str());
             return;
         }
         auto root = win->Content() ? win->Content().XamlRoot() : nullptr;

@@ -1,0 +1,59 @@
+# Builds hyprv as a standalone (unpackaged, self-contained) Windows app:
+# a folder with hyprv.exe + hyprv-rdphost.exe + the Windows App SDK runtime,
+# zipped as a downloadable artifact. No MSIX, no signing, no auto-update.
+name: build
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2025-vs2026
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Add MSBuild to PATH
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Restore NuGet packages
+        run: msbuild hyprv.slnx -t:restore -p:RestorePackagesConfig=true -p:Configuration=Release -p:Platform=x64
+
+      - name: Build (Release x64, unpackaged, self-contained)
+        run: >
+          msbuild hyprv.slnx -m
+          -p:Configuration=Release -p:Platform=x64
+          -p:WindowsPackageType=None
+          -p:WindowsAppSDKSelfContained=true
+          -p:WindowsAppSdkBootstrapInitialize=false
+          -v:minimal
+
+      - name: Collect output
+        shell: pwsh
+        run: |
+          $out = "bin\x64\Release"
+          Get-ChildItem $out | Select-Object Name, Length | Format-Table -AutoSize
+          if (-not (Test-Path "$out\hyprv.exe"))        { throw "hyprv.exe missing" }
+          if (-not (Test-Path "$out\hyprv-rdphost.exe")) { throw "hyprv-rdphost.exe missing" }
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Copy-Item "$out\*" dist -Recurse -Exclude *.pdb,*.lib,*.exp,*.ilk
+          Get-FileHash dist\hyprv.exe, dist\hyprv-rdphost.exe -Algorithm SHA256 | Format-List
+
+      - name: Smoke test (the app must start and stay up for 15 s)
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          $p = Start-Process -FilePath "dist\hyprv.exe" -PassThru
+          Start-Sleep -Seconds 15
+          if ($p.HasExited) { throw "hyprv.exe exited early with code $($p.ExitCode)" }
+          Write-Host "hyprv.exe still running after 15 s - OK"
+          Stop-Process -Id $p.Id -Force
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hyprv-x64
+          path: dist
+          if-no-files-found: error

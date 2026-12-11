@@ -458,4 +458,12 @@ namespace hyprv::app::settings
         std::atomic<bool>       m_dirty{ false };
         std::atomic<bool>       m_shutdown{ false };
     };
+
+    // Hardening: lock-free logging gate + log directory for HyprvAppLog.
+    // HyprvAppLog must NEVER call Settings::Instance() or take m_lock:
+    // Settings logs while holding m_lock (save errors) and while it is being
+    // constructed (parse errors), which previously re-entered the
+    // non-recursive mutex / the static initializer and could deadlock.
+    bool LoggingEnabledFast() noexcept;
+    std::filesystem::path LogDirectory();
 }

@@ -22,7 +22,6 @@ First release of the hardened fork.
   it free an arbitrary address).
 - **Debugger launcher** is refused while hyprv runs elevated: its command line comes from
   `settings.json`, which any non-elevated process of the user can rewrite.
-- **Invalid `settings.json`:** a copy (`settings.json.bad-<n>`) is kept before hyprv rewrites it.
 
 ### Fixes
 - **"Not running" on non-English Windows:** WMI is now queried with en-US strings (`MS_409`) and
@@ -34,7 +33,8 @@ First release of the hardened fork.
 - **Freezes:** bounded rdphost handshake (no more permanent UI hang), no settings deadlock when
   logging, closing tabs/windows no longer blocks the UI for up to 2 s per tab (300 ms grace period).
 - **Crashes:** opening a dialog while another one is open no longer terminates the app;
-  an invalid `settings.json` no longer prevents startup.
+  an invalid `settings.json` no longer prevents startup (a copy, `settings.json.bad-<n>`, is kept
+  before hyprv rewrites it).
 - **VM settings dialog:** a partly failed Save reloads the dialog from the VM's real state and
   lists every error (no more replayed additions / duplicate NICs); Add/Remove SCSI controller
   (applied immediately) is refused while other storage edits are unsaved; physical-disk

@@ -37,7 +37,8 @@ namespace hyprv::app::update
         ReleaseInfo const& rel, std::wstring& error,
         std::function<void(int)> const& progress);
 
-    // Start the installer (it asks for UAC itself). True if started.
+    // Start the installer in update mode (/SILENT /RELAUNCH: progress window
+    // only, old files removed, app restarted). It asks for UAC itself.
     bool LaunchInstaller(std::wstring const& path);
 
     // Open a URL in the default browser.

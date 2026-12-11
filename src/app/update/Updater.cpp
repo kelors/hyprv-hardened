@@ -305,6 +305,10 @@ namespace hyprv::app::update
         sei.fMask  = SEE_MASK_NOASYNC;
         sei.lpVerb = L"open";
         sei.lpFile = path.c_str();
+        // Update mode: no wizard pages (progress bar only), the installer
+        // removes the old version's files first, then restarts the app
+        // (/RELAUNCH is handled by the installer's [Run] section).
+        sei.lpParameters = L"/SILENT /SUPPRESSMSGBOXES /NORESTART /RELAUNCH";
         sei.nShow  = SW_SHOWNORMAL;
         return ShellExecuteExW(&sei) != FALSE;
     }

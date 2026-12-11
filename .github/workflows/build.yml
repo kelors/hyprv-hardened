@@ -85,6 +85,28 @@ jobs:
           $inst = "$env:ProgramFiles\HyprV Hardnd"
           if (-not (Test-Path "$inst\HyprV Hardnd.exe")) { throw "HyprV Hardnd.exe not installed" }
           Write-Host "Installed to $inst - OK"
+          # Upgrade test: install the latest PUBLISHED release first, then this
+          # build in update mode (/SILENT). The installed folder must then hold
+          # exactly this build's files (+ the uninstaller): nothing stale left.
+          $u0 = Start-Process "$inst\unins000.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
+          Start-Sleep -Seconds 3
+          $old = "$env:RUNNER_TEMP\old-setup.exe"
+          $haveOld = $true
+          try { Invoke-WebRequest -Uri "https://github.com/${{ github.repository }}/releases/latest/download/HyprV-Hardnd-Setup-x64.exe" -OutFile $old -UseBasicParsing }
+          catch { $haveOld = $false; Write-Host "::warning::no published release to upgrade from - upgrade test skipped" }
+          if ($haveOld) {
+            $p0 = Start-Process $old -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
+            if ($p0.ExitCode -ne 0) { throw "install of the previous release failed ($($p0.ExitCode))" }
+            # A file the old version "installed" that the new one doesn't ship
+            # can't be faked here; instead compare the final file set exactly.
+            $p1 = Start-Process dist\HyprV-Hardnd-Setup-x64.exe -ArgumentList '/SILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
+            if ($p1.ExitCode -ne 0) { throw "upgrade install failed ($($p1.ExitCode))" }
+            $want = Get-ChildItem "dist\HyprV Hardnd" -Recurse -File | ForEach-Object { $_.FullName.Substring((Resolve-Path "dist\HyprV Hardnd").Path.Length) }
+            $have = Get-ChildItem $inst -Recurse -File | Where-Object { $_.Name -notlike 'unins*' } | ForEach-Object { $_.FullName.Substring($inst.Length) }
+            $diff = Compare-Object ($want | Sort-Object) ($have | Sort-Object)
+            if ($diff) { $diff | Format-Table | Out-String | Write-Host; throw "upgrade left a different file set" }
+            Write-Host "Upgrade from the published release - OK (identical file set)"
+          }
           $u = Start-Process "$inst\unins000.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
           if ($u.ExitCode -ne 0) { throw "silent uninstall failed ($($u.ExitCode))" }
           Write-Host "Uninstall - OK"

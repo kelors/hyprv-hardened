@@ -195,6 +195,23 @@ namespace hyprv::app::settings
         MarkDirty();
     }
 
+    int Settings::CloseAction() const
+    {
+        std::lock_guard<std::mutex> lk(m_lock);
+        return m_general.closeAction;
+    }
+
+    void Settings::SetCloseAction(int action)
+    {
+        if (action < 0 || action > 2) action = 0;
+        {
+            std::lock_guard<std::mutex> lk(m_lock);
+            if (m_general.closeAction == action) return;
+            m_general.closeAction = action;
+        }
+        MarkDirty();
+    }
+
     std::wstring Settings::SkippedUpdateTag() const
     {
         std::lock_guard<std::mutex> lk(m_lock);
@@ -927,6 +944,11 @@ namespace hyprv::app::settings
             if (gen.HasKey(L"checkForUpdates"))
                 m_general.checkForUpdates =
                     gen.GetNamedBoolean(L"checkForUpdates", m_general.checkForUpdates);
+            if (gen.HasKey(L"closeAction"))
+            {
+                std::wstring ca{ gen.GetNamedString(L"closeAction", L"ask") };
+                m_general.closeAction = (ca == L"quit") ? 1 : (ca == L"tray") ? 2 : 0;
+            }
             if (gen.HasKey(L"skippedUpdateTag"))
                 m_general.skippedUpdateTag =
                     std::wstring{ gen.GetNamedString(L"skippedUpdateTag", L"") };
@@ -1204,6 +1226,8 @@ namespace hyprv::app::settings
         out += L",\n    \"checkForUpdates\": ";
         out += m_general.checkForUpdates ? L"true" : L"false";
         out += L",\n    \"skippedUpdateTag\": " + esc(m_general.skippedUpdateTag);
+        out += L",\n    \"closeAction\": " + esc(m_general.closeAction == 1 ? L"quit"
+                                         : m_general.closeAction == 2 ? L"tray" : L"ask");
         out += L"\n  },\n";
 
         // Debugger (global).

@@ -1,4 +1,5 @@
 #pragma once
+#include <memory>
 
 #include "AppSettingsPage.g.h"
 
@@ -88,6 +89,12 @@ namespace winrt::hyprv_app::implementation
         // can call MainWindow::ApplyAppearance for live preview. Weak so
         // tab tear-away can move the page without dangling.
         winrt::weak_ref<MainWindow>                       m_mainWindow;
+        // HyprV Hardnd: BuildSections runs in the constructor, BEFORE
+        // SetMainWindow — lambdas built there must not copy m_mainWindow
+        // (it is still empty). They capture this shared slot instead, which
+        // SetMainWindow fills in later.
+        std::shared_ptr<winrt::weak_ref<MainWindow>>      m_mainWindowSlot =
+            std::make_shared<winrt::weak_ref<MainWindow>>();
 
         // Backdrop-conditional slider rows. Exactly one is visible at a
         // time — ApplyFilter's slider gate flips them based on the

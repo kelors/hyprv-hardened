@@ -493,15 +493,34 @@
                     PointerMoved="OnSplitterPointerMoved"
                     PointerReleased="OnSplitterPointerReleased"
                     PointerCaptureLost="OnSplitterPointerReleased">
-                <Border x:Name="railSplitterHint"
-                        Width="3"
-                        Height="36"
-                        CornerRadius="1.5"
-                        HorizontalAlignment="Center"
-                        VerticalAlignment="Center"
-                        Background="{ThemeResource AccentFillColorTertiaryBrush}"
-                        IsHitTestVisible="False"
-                        Visibility="Collapsed" />
+                <Grid>
+                    <Border x:Name="railSplitterHint"
+                            Width="3"
+                            Height="36"
+                            CornerRadius="1.5"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            Background="{ThemeResource AccentFillColorTertiaryBrush}"
+                            IsHitTestVisible="False"
+                            Visibility="Collapsed" />
+                    <!-- HyprV Hardnd: while the VM list is hidden this column
+                         stays as a thin strip; the whole strip is a button that
+                         brings the list back. -->
+                    <Button x:Name="railExpandBtn"
+                            Visibility="Collapsed"
+                            HorizontalAlignment="Stretch"
+                            VerticalAlignment="Stretch"
+                            HorizontalContentAlignment="Center"
+                            VerticalContentAlignment="Top"
+                            Padding="0,10,0,0"
+                            CornerRadius="0"
+                            Background="Transparent"
+                            BorderThickness="0"
+                            Click="OnHamburgerClick"
+                            ToolTipService.ToolTip="Show the VM list">
+                        <FontIcon FontFamily="Segoe MDL2 Assets" Glyph="&#xE76C;" FontSize="10" />
+                    </Button>
+                </Grid>
             </Border>
 
             <!-- Active VmTabPage projection is mounted here on tab selection.
@@ -533,15 +552,33 @@
                     PointerMoved="OnFlyoutSplitterPointerMoved"
                     PointerReleased="OnFlyoutSplitterPointerReleased"
                     PointerCaptureLost="OnFlyoutSplitterPointerReleased">
-                <Border x:Name="flyoutSplitterHint"
-                        Width="3"
-                        Height="36"
-                        CornerRadius="1.5"
-                        HorizontalAlignment="Center"
-                        VerticalAlignment="Center"
-                        Background="{ThemeResource AccentFillColorTertiaryBrush}"
-                        IsHitTestVisible="False"
-                        Visibility="Collapsed" />
+                <Grid>
+                    <Border x:Name="flyoutSplitterHint"
+                            Width="3"
+                            Height="36"
+                            CornerRadius="1.5"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            Background="{ThemeResource AccentFillColorTertiaryBrush}"
+                            IsHitTestVisible="False"
+                            Visibility="Collapsed" />
+                    <!-- HyprV Hardnd: strip shown while the details panel is
+                         hidden; clicking it brings the panel back. -->
+                    <Button x:Name="flyoutExpandBtn"
+                            Visibility="Collapsed"
+                            HorizontalAlignment="Stretch"
+                            VerticalAlignment="Stretch"
+                            HorizontalContentAlignment="Center"
+                            VerticalContentAlignment="Top"
+                            Padding="0,10,0,0"
+                            CornerRadius="0"
+                            Background="Transparent"
+                            BorderThickness="0"
+                            Click="OnInfoClick"
+                            ToolTipService.ToolTip="Show the details panel">
+                        <FontIcon FontFamily="Segoe MDL2 Assets" Glyph="&#xE76B;" FontSize="10" />
+                    </Button>
+                </Grid>
             </Border>
 
             <!-- Right info flyout (#36 shell + #37 properties).

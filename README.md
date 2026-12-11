@@ -58,7 +58,9 @@ If your account isn't in "Hyper-V Administrators", hyprv asks for administrator 
 release exists; if so it offers to download it. With the installed version, "Download and
 install" downloads the installer, checks its SHA-256 against the release's `SHA256SUMS.txt`,
 then closes the app and runs the installer (UAC prompt). The portable version only opens the
-release page. Nothing is downloaded without your click. Turn the startup check off, or check
+release page. Nothing is downloaded without your click. The update removes the previous
+version's files, installs the new ones (progress bar only) and restarts the app; settings are
+kept. Turn the startup check off, or check
 manually, in **App settings → General**. Note: the checksum comes from the same GitHub release,
 so it catches a corrupted download, not a compromised GitHub account. Versions before 1.5.0
 don't have this feature: install 1.5.0 manually once.
@@ -135,6 +137,8 @@ s'il existe une version plus récente ; si oui, elle propose de la télécharger
 installée, « Download and install » télécharge l'installeur, vérifie son SHA-256 avec le
 `SHA256SUMS.txt` de la release, puis ferme l'appli et lance l'installeur (demande UAC). La
 version portable ouvre seulement la page de la release. Rien n'est téléchargé sans ton clic.
+La mise à jour supprime les fichiers de l'ancienne version, installe les nouveaux (barre de
+progression seulement) et relance l'appli ; les réglages sont conservés.
 Désactive la vérification au démarrage, ou vérifie à la main, dans **App settings → General**.
 À noter : l'empreinte vient de la même release GitHub ; elle détecte un téléchargement
 corrompu, pas un compte GitHub compromis. Les versions avant la 1.5.0 n'ont pas cette

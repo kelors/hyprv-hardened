@@ -58,6 +58,9 @@ namespace hyprv::app::settings
         bool checkForUpdates = true;
         // Release tag the user chose to skip in the startup prompt.
         std::wstring skippedUpdateTag;
+        // What the window's close button does: 0 = ask (first time),
+        // 1 = quit, 2 = keep running in the notification area.
+        int closeAction = 0;
     };
 
     // VM debugger launch — a niche feature (gated by `enabled`, off by
@@ -260,6 +263,8 @@ namespace hyprv::app::settings
         bool CheckForUpdates() const;
         void SetCheckForUpdates(bool on);
         std::wstring SkippedUpdateTag() const;
+        int  CloseAction() const;
+        void SetCloseAction(int action);
         void SetSkippedUpdateTag(std::wstring const& tag);
         void SetKeepHomeTabOpen(bool on);
 

@@ -63,6 +63,13 @@ namespace
             UnmapViewOfFile(p);
             if (hwnd && IsWindow(hwnd))
             {
+                // HyprV Hardnd: the running instance may be hidden in the
+                // notification area — ask it to show itself (it allows this
+                // message through UIPI even when it runs elevated) and let it
+                // take the foreground.
+                AllowSetForegroundWindow(ASFW_ANY);
+                if (UINT showMsg = RegisterWindowMessageW(L"HyprvHardnd.ShowMainWindow"))
+                    PostMessageW(hwnd, showMsg, 0, 0);
                 if (IsIconic(hwnd)) ShowWindowAsync(hwnd, SW_RESTORE);
                 SetForegroundWindow(hwnd);
             }

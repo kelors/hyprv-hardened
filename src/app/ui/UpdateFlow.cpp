@@ -35,8 +35,9 @@ namespace
 
     void Post(winrt::Microsoft::UI::Dispatching::DispatcherQueue const& q, std::function<void()> fn)
     {
+        // Queue gone = app shutting down: nothing left to update on screen.
         if (!q || !q.TryEnqueue([fn = std::move(fn)] { fn(); }))
-            g_busy = false;   // window/queue gone — release the guard
+            g_busy = false;
     }
 
     void Info(WeakWin const& w, std::wstring title, std::wstring body)
@@ -85,8 +86,9 @@ namespace
                     return;
                 }
                 HyprvAppLog(L"[update] installer started, exiting");
-                // The installer replaces the files of this running app: quit now.
-                winrt::Microsoft::UI::Xaml::Application::Current().Exit();
+                // The installer replaces the files of this running app: quit now
+                // (for real — not "hide in the notification area").
+                winrt::hyprv_app::implementation::MainWindow::QuitApplication();
             });
         }).detach();
     }
@@ -119,9 +121,11 @@ namespace
         std::wstring text = L"Version " + upd::VersionString(rel.version) +
             L" is available (you have " + upd::VersionString(current) + L").";
         if (canInstall)
-            text += L"\n\nHyprV Hardnd will download the installer, check its SHA-256 "
-                    L"checksum, then close and start the installer (Windows asks for "
-                    L"administrator permission). Open VM windows will be closed.";
+            text += L"\n\nHyprV Hardnd will download the update, check its SHA-256 checksum, "
+                    L"then close and update itself: the previous version's files are removed and "
+                    L"replaced (only a progress bar is shown; Windows asks for administrator "
+                    L"permission), and the app starts again. Your settings are kept. "
+                    L"Open VM windows are closed (the VMs themselves keep running).";
         else if (!installed)
             text += L"\n\nThis copy isn't installed in Program Files (portable copy), "
                     L"so it can't update itself: download the new version from the release page.";
@@ -185,6 +189,13 @@ namespace hyprv::app::ui
 {
     void StartUpdateCheck(WeakWin const& weakWindow, bool manual, UpdateStatusFn status)
     {
+        if (!weakWindow.get())
+        {
+            // Never leave the caller's spinner running without an answer.
+            Report(status, UpdateCheckState::Failed, L"Internal error: no main window.");
+            HyprvAppLog(L"[update] StartUpdateCheck without a window");
+            return;
+        }
         if (g_busy.exchange(true))
         {
             Report(status, UpdateCheckState::Failed,
@@ -202,7 +213,12 @@ namespace hyprv::app::ui
             Post(queue, [weakWindow, manual, rel, error, current, status]
             {
                 auto win = weakWindow.get();
-                if (!win) { g_busy = false; return; }
+                if (!win)
+                {
+                    g_busy = false;
+                    Report(status, UpdateCheckState::Failed, L"The window was closed.");
+                    return;
+                }
                 if (!rel)
                 {
                     g_busy = false;

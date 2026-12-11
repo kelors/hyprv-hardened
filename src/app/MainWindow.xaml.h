@@ -1,4 +1,6 @@
 #pragma once
+#include <winrt/Microsoft.UI.Windowing.h>
+#include <atomic>
 
 #include "MainWindow.g.h"
 
@@ -250,6 +252,16 @@ namespace winrt::hyprv_app::implementation
 
         // Rail/flyout toggles.
         void ToggleRail();
+        void UpdatePanelStrips();
+
+        // ---- HyprV Hardnd: close button / notification-area icon ----------
+        // Quit the whole app for real (update install, "Restart now"): the
+        // close-button logic must not turn this into "hide in tray".
+        static void QuitApplication();
+        static bool IsQuitting() { return s_quitting.load(); }
+        // Restore the window from the notification area (or just bring it
+        // to the front). Also used when a second instance is launched.
+        void RestoreFromTray();
         void ToggleInfoFlyout();
         // Refresh the rail's selection highlight to track the active tab.
         void SyncRailSelectionToActive();
@@ -379,6 +391,20 @@ namespace winrt::hyprv_app::implementation
                                                    UINT_PTR, DWORD_PTR);
 
         HWND                                          m_windowHwnd     = nullptr;
+
+        // HyprV Hardnd: close-to-tray state (primary window only).
+        static inline std::atomic<bool> s_quitting{ false };
+        bool  m_inTray          = false;
+        bool  m_trayIconAdded   = false;
+        bool  m_closeDialogOpen = false;
+        HICON m_trayHIcon       = nullptr;
+        void OnAppWindowClosing(Microsoft::UI::Windowing::AppWindowClosingEventArgs const& args);
+        winrt::fire_and_forget AskCloseActionAsync();
+        void HideToTray();
+        void AddTrayIcon(bool notifyFirstTime);
+        void RemoveTrayIcon();
+        void OnTrayMessage(UINT mouseMsg);
+        void QuitAllWindows();
         bool                                          m_subclassed     = false;
         bool                                          m_activated      = false;
         // False for a torn-off (secondary) window — gates persisted-geometry +

@@ -1,5 +1,5 @@
 ; HyprV Hardnd installer (Inno Setup 6). Built by CI:
-;   iscc /DMyAppVersion=1.5.2.0 "/DSourceDir=..\dist\HyprV Hardnd" installer\hyprv-hardened.iss
+;   iscc /DMyAppVersion=1.6.0.0 "/DSourceDir=..\dist\HyprV Hardnd" installer\hyprv-hardened.iss
 ; Installs into Program Files (only administrators can modify it, so an
 ; unelevated program can't swap a DLL that hyprv later loads elevated), adds a
 ; Start-menu shortcut (+ optional desktop one) and an uninstaller.
@@ -67,27 +67,53 @@ Type: files; Name: "{autodesktop}\hyprv-hardened.lnk"
 ; Start as the user who ran the installer (not elevated): hyprv asks for UAC
 ; itself only when the account isn't in "Hyper-V Administrators".
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent runasoriginaluser
+; In-app update (HyprV Hardnd runs this installer with /SILENT /RELAUNCH):
+; start the app again once the update is done.
+Filename: "{app}\{#MyAppExeName}"; Flags: nowait runasoriginaluser; Check: RelaunchRequested
 
 [Code]
-// Versions <= 1.2.0 installed into "Program Files\hyprv-hardened" under the same
-// AppId. Uninstall that copy silently first, so the rename doesn't leave an old
-// folder / exe behind (settings in %LOCALAPPDATA%\hyprv are kept).
+const
+  UninstKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{5C7D2E3A-8B1F-4C6E-9A2D-7F3B1E5C9D40}_is1';
+
+function RelaunchRequested: Boolean;
+var
+  I: Integer;
+begin
+  Result := False;
+  for I := 1 to ParamCount do
+    if CompareText(ParamStr(I), '/RELAUNCH') = 0 then
+      Result := True;
+end;
+
+// Clean update: before installing, silently run the uninstaller of the version
+// already installed (same AppId, whatever its folder). It removes exactly the
+// files that version installed, so files the new version no longer ships
+// (e.g. an old Windows App SDK DLL) don't stay behind. Settings in
+// %LOCALAPPDATA%\hyprv are not touched by the uninstaller.
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
-  UninstallString: String;
-  ResultCode: Integer;
-  OldDir: String;
+  UninstallString, OldDir: String;
+  ResultCode, Waited: Integer;
 begin
   Result := '';
-  if RegQueryStringValue(HKLM, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{5C7D2E3A-8B1F-4C6E-9A2D-7F3B1E5C9D40}_is1',
-       'InstallLocation', OldDir) then
+  if not RegQueryStringValue(HKLM, UninstKey, 'UninstallString', UninstallString) then
+    Exit;
+  if not RegQueryStringValue(HKLM, UninstKey, 'InstallLocation', OldDir) then
+    OldDir := '';
+  Log('Removing the previous version: ' + UninstallString);
+  if not Exec(RemoveQuotes(UninstallString), '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART', '',
+              SW_HIDE, ewWaitUntilTerminated, ResultCode) then
   begin
-    if (CompareText(RemoveBackslashUnlessRoot(OldDir), RemoveBackslashUnlessRoot(ExpandConstant('{app}'))) <> 0) and
-       RegQueryStringValue(HKLM, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{5C7D2E3A-8B1F-4C6E-9A2D-7F3B1E5C9D40}_is1',
-       'UninstallString', UninstallString) then
-    begin
-      Exec(RemoveQuotes(UninstallString), '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART', '',
-           SW_HIDE, ewWaitUntilTerminated, ResultCode);
-    end;
+    Log('Previous uninstaller could not be started; installing over it.');
+    Exit;
   end;
+  // The uninstaller finishes its work in a second process: wait (max 60 s)
+  // until it has removed its own uninstall data.
+  Waited := 0;
+  while (OldDir <> '') and FileExists(AddBackslash(OldDir) + 'unins000.dat') and (Waited < 60000) do
+  begin
+    Sleep(250);
+    Waited := Waited + 250;
+  end;
+  Log(Format('Previous version removed (exit code %d, waited %d ms).', [ResultCode, Waited]));
 end;

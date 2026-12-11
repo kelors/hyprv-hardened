@@ -3,6 +3,29 @@
 All notable changes of this fork compared with upstream
 [jxy-s/hyprv](https://github.com/jxy-s/hyprv) (based on upstream commit `26ffce7`).
 
+## [v1.6.0-hardened] - 2026-12-11
+
+### Added
+- **Close button:** the first time you close the window, HyprV Hardnd asks whether to quit or
+  to keep running in the notification area (hidden icons of the taskbar). From there, click the
+  icon to reopen the window, right-click → *Quit* to close it for good. The choice can be
+  remembered and changed later in **App settings → General → "When I close the window"**.
+  Launching HyprV Hardnd again while it's hidden brings the window back.
+
+### Changed
+- **Updates are now clean, in-place updates:** the installer first removes the previous version
+  (with its own uninstaller, so files a new version no longer ships don't stay behind), then
+  installs the new one. Started from the app, it runs with a progress bar only (no wizard pages)
+  and restarts HyprV Hardnd when done. Settings are kept. CI now checks an upgrade from the
+  latest published release leaves exactly the new version's files.
+- **Hidden side panels** leave a thin strip with an arrow at the window edge: click it to bring
+  the panel back (before, a hidden panel could only come back from the title-bar buttons).
+
+### Fixes
+- **"Check for updates now" spun forever** (and in v1.5.0 did nothing): the Settings page
+  captured the main-window reference before it was set, so the check stopped silently. Every
+  path now reports a result. The same bug kept backdrop / theme changes from applying live.
+
 ## [v1.5.2-hardened] - 2026-12-11
 
 ### Changed

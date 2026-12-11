@@ -87,6 +87,7 @@ namespace winrt::hyprv_app::implementation
     void AppSettingsPage::SetMainWindow(winrt::weak_ref<MainWindow> const& weakWindow)
     {
         m_mainWindow = weakWindow;
+        *m_mainWindowSlot = weakWindow;
     }
 
     // --- helpers ------------------------------------------------------------
@@ -435,6 +436,20 @@ namespace winrt::hyprv_app::implementation
             addRow(generalIdx, keepHomeRow,
                 L"home tab open vm remote host session replace welcome keep new tab");
 
+            // HyprV Hardnd: what the window's close button does.
+            auto closeRow = MakeComboRow(
+                L"When I close the window",
+                L"\"Keep running\" hides HyprV Hardnd in the notification area (hidden icons of the "
+                L"taskbar): click its icon to reopen it, right-click it \u2192 Quit to really close it. "
+                L"Running VMs are not affected either way.",
+                { L"Ask me", L"Quit HyprV Hardnd", L"Keep running in the notification area" },
+                s.CloseAction(),
+                [](int idx) {
+                    hyprv::app::settings::Settings::Instance().SetCloseAction(idx);
+                });
+            addRow(generalIdx, closeRow,
+                L"close quit exit tray notification area background minimize system tray hide");
+
             // HyprV Hardnd: updates.
             auto updRow = MakeToggleRow(
                 L"Check for updates at startup",
@@ -474,12 +489,12 @@ namespace winrt::hyprv_app::implementation
                 line.Children().Append(ring);
                 line.Children().Append(status);
                 checkNow.Margin({ 0, 0, 0, 0 });
-                auto weakWin = m_mainWindow;
-                checkNow.Click([weakWin, ring, status](Windows::Foundation::IInspectable const& sender,
+                auto winSlot = m_mainWindowSlot;
+                checkNow.Click([winSlot, ring, status](Windows::Foundation::IInspectable const& sender,
                                                        RoutedEventArgs const&) {
                     auto btn = sender.try_as<Button>();
                     using St = hyprv::app::ui::UpdateCheckState;
-                    hyprv::app::ui::StartUpdateCheck(weakWin, true,
+                    hyprv::app::ui::StartUpdateCheck(*winSlot, true,
                         [btn, ring, status](St st, std::wstring const& text) {
                             const bool busy = (st == St::Checking || st == St::Available);
                             ring.IsActive(busy);
@@ -500,9 +515,9 @@ namespace winrt::hyprv_app::implementation
         {
             using App = hyprv::app::settings::Appearance;
             auto curr = s.AppearancePref();
-            auto weakWin = m_mainWindow;
-            auto applyNow = [weakWin] {
-                if (auto win = weakWin.get()) win->ApplyAppearance();
+            auto winSlot = m_mainWindowSlot;
+            auto applyNow = [winSlot] {
+                if (auto win = winSlot->get()) win->ApplyAppearance();
             };
 
             // Backdrop dropdown. Order matches the enum so SelectedIndex
@@ -1209,7 +1224,8 @@ namespace winrt::hyprv_app::implementation
         // Tear down the current app. Application::Exit closes every
         // window in this process — including the rdphost children via
         // their job-object linkage in main.cpp — so no orphans.
-        Microsoft::UI::Xaml::Application::Current().Exit();
+        // QuitApplication = Exit, flagged so the close-to-tray logic stays out.
+        winrt::hyprv_app::implementation::MainWindow::QuitApplication();
     }
 
     // (OnPageTapped removed — it was stealing focus on every page tap,

@@ -20,6 +20,7 @@
 
 #include <microsoft.ui.xaml.window.h>   // IWindowNative
 #include <commctrl.h>                   // SetWindowSubclass
+#include <shellapi.h>                   // Shell_NotifyIconW (notification-area icon)
 
 #include <winrt/Microsoft.UI.Windowing.h>
 #include <winrt/Microsoft.UI.h>                  // WindowId
@@ -93,6 +94,23 @@ void HyprvAppLog(const wchar_t* fmt, ...)
     fputwc(L'\n', g_log);
     fflush(g_log);
     va_end(ap);
+}
+
+namespace
+{
+    // HyprV Hardnd: notification-area icon callback + cross-process "show the
+    // window" request (sent by a second instance) + Explorer restart notice.
+    constexpr UINT HyprvTrayCallbackMsg = WM_APP + 0x51;
+    UINT HyprvShowWindowMsg()
+    {
+        static const UINT m = RegisterWindowMessageW(L"HyprvHardnd.ShowMainWindow");
+        return m;
+    }
+    UINT HyprvTaskbarCreatedMsg()
+    {
+        static const UINT m = RegisterWindowMessageW(L"TaskbarCreated");
+        return m;
+    }
 }
 
 namespace
@@ -595,6 +613,28 @@ namespace winrt::hyprv_app::implementation
             ApplyPersistedGeometry();
         AttachWindowSubclass();
         ExtendIntoTitleBar();
+        // Splitter / "show panel" strips must match the panels' initial state
+        // in every window (secondary windows skip the persisted restore).
+        UpdatePanelStrips();
+
+        // HyprV Hardnd: close button → ask / quit / keep running in the
+        // notification area (primary window only; torn-off windows close).
+        if (m_isPrimary)
+        {
+            if (auto aw = this->AppWindow())
+            {
+                auto weakClose = get_weak();
+                aw.Closing([weakClose](Microsoft::UI::Windowing::AppWindow const&,
+                                       Microsoft::UI::Windowing::AppWindowClosingEventArgs const& args)
+                {
+                    if (auto self = weakClose.get()) self->OnAppWindowClosing(args);
+                });
+            }
+            // A second instance (possibly unelevated while we run elevated)
+            // posts this message to bring us back from the tray.
+            if (m_windowHwnd && HyprvShowWindowMsg())
+                ChangeWindowMessageFilterEx(m_windowHwnd, HyprvShowWindowMsg(), MSGFLT_ALLOW, nullptr);
+        }
 
         // Initial rail render. VMManager OnChanged subscription drives future
         // refreshes. Marshal to the UI thread since the callback fires from
@@ -901,24 +941,14 @@ namespace winrt::hyprv_app::implementation
             col.Width(Microsoft::UI::Xaml::GridLengthHelper::FromValueAndType(
                 targetW, Microsoft::UI::Xaml::GridUnitType::Pixel));
         }
-        if (auto split = splitterColumn())
-        {
-            double splitW = wg.railVisible ? 6.0 : 0.0;
-            split.Width(Microsoft::UI::Xaml::GridLengthHelper::FromValueAndType(
-                splitW, Microsoft::UI::Xaml::GridUnitType::Pixel));
-        }
+
         if (auto col = flyoutColumn())
         {
             double targetW = wg.flyoutVisible ? m_flyoutSavedWidth : 0.0;
             col.Width(Microsoft::UI::Xaml::GridLengthHelper::FromValueAndType(
                 targetW, Microsoft::UI::Xaml::GridUnitType::Pixel));
         }
-        if (auto split = flyoutSplitterColumn())
-        {
-            double splitW = wg.flyoutVisible ? 6.0 : 0.0;
-            split.Width(Microsoft::UI::Xaml::GridLengthHelper::FromValueAndType(
-                splitW, Microsoft::UI::Xaml::GridUnitType::Pixel));
-        }
+        UpdatePanelStrips();
         HyprvAppLog(L"[settings] applied rail visible=%d width=%.0f, flyout visible=%d width=%.0f",
             wg.railVisible ? 1 : 0, m_railSavedWidth,
             wg.flyoutVisible ? 1 : 0, m_flyoutSavedWidth);
@@ -1167,8 +1197,39 @@ namespace winrt::hyprv_app::implementation
             auto* self = reinterpret_cast<MainWindow*>(refData);
             if (self) self->PersistGeometry();
         }
+        else if (msg == HyprvTrayCallbackMsg)
+        {
+            auto* self = reinterpret_cast<MainWindow*>(refData);
+            if (self) self->OnTrayMessage(static_cast<UINT>(LOWORD(lParam)));
+            return 0;
+        }
+        else if (msg == HyprvShowWindowMsg() && msg != 0)
+        {
+            auto* self = reinterpret_cast<MainWindow*>(refData);
+            if (self && self->m_uiQueue)
+            {
+                auto weak = self->get_weak();
+                self->m_uiQueue.TryEnqueue([weak] { if (auto s2 = weak.get()) s2->RestoreFromTray(); });
+            }
+            return 0;
+        }
+        else if (msg == HyprvTaskbarCreatedMsg() && msg != 0)
+        {
+            // Explorer restarted: the notification-area icon is gone, re-add.
+            auto* self = reinterpret_cast<MainWindow*>(refData);
+            if (self && self->m_inTray)
+            {
+                self->m_trayIconAdded = false;
+                self->AddTrayIcon(false);
+            }
+        }
         else if (msg == WM_DESTROY)
         {
+            // Never leave a dead icon in the notification area.
+            NOTIFYICONDATAW nid{ sizeof(nid) };
+            nid.hWnd = hwnd;
+            nid.uID  = 1;
+            Shell_NotifyIconW(NIM_DELETE, &nid);
             // Hardening: the subclass stored a raw MainWindow* and was never
             // removed. By WM_DESTROY a torn-off window's MainWindow may
             // already be destroyed, so don't touch it (geometry was flushed
@@ -2709,18 +2770,42 @@ namespace winrt::hyprv_app::implementation
         btn.Opacity(armed ? 1.0 : 0.4);
     }
 
+    // HyprV Hardnd: a hidden side panel leaves a thin clickable strip (with a
+    // chevron) instead of vanishing, so it can always be brought back from
+    // where it was. Open panel: 6 DIP drag splitter. Hidden: 16 DIP strip.
+    void MainWindow::UpdatePanelStrips()
+    {
+        using Microsoft::UI::Xaml::GridLengthHelper;
+        using Microsoft::UI::Xaml::GridUnitType;
+        using Microsoft::UI::Xaml::Visibility;
+        constexpr double kSplitter = 6, kStrip = 16;
+        if (auto col = railColumn())
+        {
+            const bool open = col.Width().Value > 0;
+            if (auto split = splitterColumn())
+                split.Width(GridLengthHelper::FromValueAndType(open ? kSplitter : kStrip, GridUnitType::Pixel));
+            if (auto b = railExpandBtn()) b.Visibility(open ? Visibility::Collapsed : Visibility::Visible);
+            if (auto h = railSplitterHint(); h && !open) h.Visibility(Visibility::Collapsed);
+        }
+        if (auto col = flyoutColumn())
+        {
+            const bool open = col.Width().Value > 0;
+            if (auto split = flyoutSplitterColumn())
+                split.Width(GridLengthHelper::FromValueAndType(open ? kSplitter : kStrip, GridUnitType::Pixel));
+            if (auto b = flyoutExpandBtn()) b.Visibility(open ? Visibility::Collapsed : Visibility::Visible);
+            if (auto h = flyoutSplitterHint(); h && !open) h.Visibility(Visibility::Collapsed);
+        }
+    }
+
     void MainWindow::ToggleRail()
     {
         auto col = railColumn();
-        auto split = splitterColumn();
-        if (!col || !split) return;
+        if (!col) return;
         const bool open = col.Width().Value > 0;
         if (open)
         {
             m_railSavedWidth = col.Width().Value > 0 ? col.Width().Value : m_railSavedWidth;
             col.Width(Microsoft::UI::Xaml::GridLengthHelper::FromValueAndType(
-                0, Microsoft::UI::Xaml::GridUnitType::Pixel));
-            split.Width(Microsoft::UI::Xaml::GridLengthHelper::FromValueAndType(
                 0, Microsoft::UI::Xaml::GridUnitType::Pixel));
             HyprvAppLog(L"[ui] rail collapsed (saved width=%.0f)", m_railSavedWidth);
         }
@@ -2728,10 +2813,9 @@ namespace winrt::hyprv_app::implementation
         {
             col.Width(Microsoft::UI::Xaml::GridLengthHelper::FromValueAndType(
                 m_railSavedWidth, Microsoft::UI::Xaml::GridUnitType::Pixel));
-            split.Width(Microsoft::UI::Xaml::GridLengthHelper::FromValueAndType(
-                6, Microsoft::UI::Xaml::GridUnitType::Pixel));
             HyprvAppLog(L"[ui] rail expanded to %.0f", m_railSavedWidth);
         }
+        UpdatePanelStrips();
         // Persist the new visibility — without this, hamburger toggles
         // would only stick until the next splitter-drag-driven persist.
         PersistGeometry();
@@ -2740,8 +2824,7 @@ namespace winrt::hyprv_app::implementation
     void MainWindow::ToggleInfoFlyout()
     {
         auto col = flyoutColumn();
-        auto split = flyoutSplitterColumn();
-        if (!col || !split) return;
+        if (!col) return;
         const bool open = col.Width().Value > 0;
 
         if (open)
@@ -2749,8 +2832,6 @@ namespace winrt::hyprv_app::implementation
             m_flyoutSavedWidth = col.Width().Value > 0 ? col.Width().Value
                                                        : m_flyoutSavedWidth;
             col.Width(Microsoft::UI::Xaml::GridLengthHelper::FromValueAndType(
-                0, Microsoft::UI::Xaml::GridUnitType::Pixel));
-            split.Width(Microsoft::UI::Xaml::GridLengthHelper::FromValueAndType(
                 0, Microsoft::UI::Xaml::GridUnitType::Pixel));
             m_flyoutVmGuid.clear();
             HyprvAppLog(L"[flyout] closed (saved width=%.0f)", m_flyoutSavedWidth);
@@ -2782,12 +2863,11 @@ namespace winrt::hyprv_app::implementation
             }
             col.Width(Microsoft::UI::Xaml::GridLengthHelper::FromValueAndType(
                 m_flyoutSavedWidth, Microsoft::UI::Xaml::GridUnitType::Pixel));
-            split.Width(Microsoft::UI::Xaml::GridLengthHelper::FromValueAndType(
-                6, Microsoft::UI::Xaml::GridUnitType::Pixel));
             UpdateInfoFlyoutContent();
             HyprvAppLog(L"[flyout] open for %s width=%.0f",
                 m_flyoutVmGuid.c_str(), m_flyoutSavedWidth);
         }
+        UpdatePanelStrips();
         // Persist the new visibility — the info button toggle path needs
         // an explicit save (splitter-drag persist won't fire for a click).
         PersistGeometry();
@@ -3972,7 +4052,11 @@ namespace winrt::hyprv_app::implementation
     {
         auto outer = sender.try_as<Microsoft::UI::Xaml::Controls::Border>();
         if (!outer) return;
-        auto inner = outer.Child().try_as<Microsoft::UI::Xaml::Controls::Border>();
+        const bool isRail = (outer == railSplitter());
+        // A hidden panel's strip is a button, not a drag handle: no pill.
+        auto col = isRail ? railColumn() : flyoutColumn();
+        if (!col || col.Width().Value <= 0) return;
+        auto inner = isRail ? railSplitterHint() : flyoutSplitterHint();
         if (!inner) return;
         inner.Visibility(Microsoft::UI::Xaml::Visibility::Visible);
     }
@@ -3986,7 +4070,7 @@ namespace winrt::hyprv_app::implementation
         if (m_railDragging || m_flyoutDragging) return;
         auto outer = sender.try_as<Microsoft::UI::Xaml::Controls::Border>();
         if (!outer) return;
-        auto inner = outer.Child().try_as<Microsoft::UI::Xaml::Controls::Border>();
+        auto inner = (outer == railSplitter()) ? railSplitterHint() : flyoutSplitterHint();
         if (!inner) return;
         inner.Visibility(Microsoft::UI::Xaml::Visibility::Collapsed);
     }
@@ -3995,6 +4079,7 @@ namespace winrt::hyprv_app::implementation
     {
         auto fe = sender.try_as<Microsoft::UI::Xaml::UIElement>();
         if (!fe) return;
+        if (railColumn().Width().Value <= 0) return;   // hidden: strip = button
         m_railDragging = true;
         // Pointer coords relative to the window's root visual — nullptr would
         // give us screen coords which the splitter math doesn't want.
@@ -4034,6 +4119,7 @@ namespace winrt::hyprv_app::implementation
     {
         auto fe = sender.try_as<Microsoft::UI::Xaml::UIElement>();
         if (!fe) return;
+        if (flyoutColumn().Width().Value <= 0) return;  // hidden: strip = button
         m_flyoutDragging = true;
         auto root = Content().try_as<UIElement>();
         auto pos = e.GetCurrentPoint(root).Position();
@@ -4115,5 +4201,199 @@ namespace winrt::hyprv_app::implementation
     {
         if (m_flyoutVmGuid.empty()) return;
         hyprv::app::vm::VMManager::Instance().TakeSnapshot(m_flyoutVmGuid);
+    }
+
+    // ---- HyprV Hardnd: close button / notification area --------------------
+
+    void MainWindow::QuitApplication()
+    {
+        s_quitting = true;
+        Microsoft::UI::Xaml::Application::Current().Exit();
+    }
+
+    void MainWindow::OnAppWindowClosing(
+        Microsoft::UI::Windowing::AppWindowClosingEventArgs const& args)
+    {
+        if (s_quitting) return;
+        const int action = hyprv::app::settings::Settings::Instance().CloseAction();
+        if (action == 1) return;               // quit: normal close
+        args.Cancel(true);
+        if (action == 2) { HideToTray(); return; }
+        AskCloseActionAsync();
+    }
+
+    winrt::fire_and_forget MainWindow::AskCloseActionAsync()
+    {
+        using namespace Microsoft::UI::Xaml;
+        using namespace Microsoft::UI::Xaml::Controls;
+        if (m_closeDialogOpen) co_return;
+        auto strong = get_strong();
+        m_closeDialogOpen = true;
+
+        StackPanel panel;
+        panel.Spacing(10);
+        TextBlock text;
+        text.TextWrapping(TextWrapping::Wrap);
+        text.Text(L"HyprV Hardnd can keep running in the notification area (the hidden icons of "
+                  L"the taskbar): click its icon to reopen it, right-click it → Quit to close "
+                  L"it for good.\n\nYour VMs keep running either way.");
+        panel.Children().Append(text);
+        CheckBox remember;
+        remember.IsChecked(true);
+        remember.Content(box_value(L"Remember my choice (App settings → General to change it)"));
+        panel.Children().Append(remember);
+
+        ContentDialog dlg;
+        dlg.Title(box_value(L"Close HyprV Hardnd?"));
+        dlg.Content(panel);
+        dlg.PrimaryButtonText(L"Keep running in the background");
+        dlg.SecondaryButtonText(L"Quit");
+        dlg.CloseButtonText(L"Cancel");
+        dlg.DefaultButton(ContentDialogButton::Primary);
+        dlg.XamlRoot(Content() ? Content().XamlRoot() : nullptr);
+        if (auto fe = Content().try_as<FrameworkElement>())
+            dlg.RequestedTheme(fe.ActualTheme());
+
+        ContentDialogResult result = ContentDialogResult::None;
+        {
+            PopupSuppressionScope suppress(this);
+            try { result = co_await dlg.ShowAsync(); }
+            catch (...) { HyprvAppLog(L"[close] dialog couldn't open (another dialog open?)"); }
+        }
+        m_closeDialogOpen = false;
+        const bool keep = remember.IsChecked() && remember.IsChecked().Value();
+        auto& s = hyprv::app::settings::Settings::Instance();
+        if (result == ContentDialogResult::Primary)
+        {
+            if (keep) s.SetCloseAction(2);
+            HideToTray();
+        }
+        else if (result == ContentDialogResult::Secondary)
+        {
+            if (keep) s.SetCloseAction(1);
+            QuitAllWindows();
+        }
+    }
+
+    void MainWindow::AddTrayIcon(bool notifyFirstTime)
+    {
+        if (m_trayIconAdded || !m_windowHwnd) return;
+        if (!m_trayHIcon)
+            m_trayHIcon = static_cast<HICON>(LoadImageW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(101),
+                IMAGE_ICON, GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), LR_DEFAULTCOLOR));
+        NOTIFYICONDATAW nid{ sizeof(nid) };
+        nid.hWnd             = m_windowHwnd;
+        nid.uID              = 1;
+        nid.uFlags           = NIF_MESSAGE | NIF_ICON | NIF_TIP;
+        nid.uCallbackMessage = HyprvTrayCallbackMsg;
+        nid.hIcon            = m_trayHIcon ? m_trayHIcon : LoadIconW(nullptr, IDI_APPLICATION);
+        wcscpy_s(nid.szTip, L"HyprV Hardnd (running in the background)");
+        if (notifyFirstTime)
+        {
+            nid.uFlags |= NIF_INFO;
+            nid.dwInfoFlags = NIIF_INFO | NIIF_RESPECT_QUIET_TIME;
+            wcscpy_s(nid.szInfoTitle, L"HyprV Hardnd is still running");
+            wcscpy_s(nid.szInfo, L"Click this icon to reopen it. Right-click → Quit to close it.");
+        }
+        m_trayIconAdded = Shell_NotifyIconW(NIM_ADD, &nid) != FALSE;
+        HyprvAppLog(L"[tray] icon add ok=%d", m_trayIconAdded ? 1 : 0);
+    }
+
+    void MainWindow::RemoveTrayIcon()
+    {
+        if (!m_trayIconAdded || !m_windowHwnd) return;
+        NOTIFYICONDATAW nid{ sizeof(nid) };
+        nid.hWnd = m_windowHwnd;
+        nid.uID  = 1;
+        Shell_NotifyIconW(NIM_DELETE, &nid);
+        m_trayIconAdded = false;
+    }
+
+    void MainWindow::HideToTray()
+    {
+        if (m_inTray || !m_windowHwnd) return;
+        static bool s_toldOnce = false;
+        AddTrayIcon(!s_toldOnce);
+        if (!m_trayIconAdded)
+        {
+            // No icon = no way back: never hide the window then, minimize instead.
+            HyprvAppLog(L"[tray] no icon - minimizing instead of hiding");
+            ShowWindow(m_windowHwnd, SW_MINIMIZE);
+            return;
+        }
+        s_toldOnce = true;
+        m_inTray = true;
+        PushPopupSuppression();          // hide the RDP surfaces with the window
+        ShowWindow(m_windowHwnd, SW_HIDE);
+        HyprvAppLog(L"[tray] window hidden in the notification area");
+    }
+
+    void MainWindow::RestoreFromTray()
+    {
+        if (!m_windowHwnd) return;
+        if (m_inTray)
+        {
+            m_inTray = false;
+            ShowWindow(m_windowHwnd, SW_SHOW);
+            PopPopupSuppression();
+            RemoveTrayIcon();
+            HyprvAppLog(L"[tray] window restored");
+        }
+        if (IsIconic(m_windowHwnd)) ShowWindow(m_windowHwnd, SW_RESTORE);
+        SetForegroundWindow(m_windowHwnd);
+    }
+
+    void MainWindow::OnTrayMessage(UINT mouseMsg)
+    {
+        if (mouseMsg == WM_LBUTTONUP || mouseMsg == WM_LBUTTONDBLCLK)
+        {
+            auto weak = get_weak();
+            if (m_uiQueue) m_uiQueue.TryEnqueue([weak] { if (auto s = weak.get()) s->RestoreFromTray(); });
+            return;
+        }
+        if (mouseMsg != WM_RBUTTONUP) return;
+        HMENU menu = CreatePopupMenu();
+        if (!menu) return;
+        AppendMenuW(menu, MF_STRING, 1, L"Open HyprV Hardnd");
+        AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+        AppendMenuW(menu, MF_STRING, 2, L"Quit");
+        SetMenuDefaultItem(menu, 1, FALSE);
+        POINT pt{};
+        GetCursorPos(&pt);
+        // Required so the menu closes when the user clicks elsewhere.
+        SetForegroundWindow(m_windowHwnd);
+        const UINT cmd = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_NONOTIFY | TPM_RIGHTBUTTON,
+                                        pt.x, pt.y, 0, m_windowHwnd, nullptr);
+        PostMessageW(m_windowHwnd, WM_NULL, 0, 0);
+        DestroyMenu(menu);
+        // Act after leaving the window procedure (closing a window from inside
+        // its own message handler is asking for trouble).
+        auto weak = get_weak();
+        if (!m_uiQueue) return;
+        if (cmd == 1)
+            m_uiQueue.TryEnqueue([weak] { if (auto s = weak.get()) s->RestoreFromTray(); });
+        else if (cmd == 2)
+            m_uiQueue.TryEnqueue([weak] { if (auto s = weak.get()) s->QuitAllWindows(); });
+    }
+
+    void MainWindow::QuitAllWindows()
+    {
+        HyprvAppLog(L"[close] quit requested");
+        s_quitting = true;
+        RemoveTrayIcon();
+        if (m_inTray)
+        {
+            m_inTray = false;
+            PopPopupSuppression();
+        }
+        // Close every window the normal way (each one tears down its RDP
+        // sessions in its Closed handler); the process ends with the last one.
+        auto self = get_strong();
+        for (auto const& w : hyprv::app::ui::WindowManager::All())
+        {
+            if (w == self.as<Microsoft::UI::Xaml::Window>()) continue;
+            try { w.Close(); } catch (...) {}
+        }
+        try { this->Close(); } catch (...) {}
     }
 }

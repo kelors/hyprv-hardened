@@ -11,6 +11,7 @@
 #include <atlbase.h>
 #include <shobjidl.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <limits>

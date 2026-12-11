@@ -90,8 +90,16 @@ jobs:
           # exactly this build's files (+ the uninstaller): nothing stale left.
           $old = "$env:RUNNER_TEMP\old-setup.exe"
           $haveOld = $true
-          try { Invoke-WebRequest -Uri "https://github.com/${{ github.repository }}/releases/latest/download/HyprV-Hardnd-Setup-x64.exe" -OutFile $old -UseBasicParsing }
-          catch { $haveOld = $false; Write-Host "::warning::could not download the latest release ($($_.Exception.Message)) - upgrade test skipped" }
+          # Newest published release that actually has an installer attached
+          # (on a "release" run, the release being built has none yet).
+          try {
+            $rels = Invoke-RestMethod -Uri "https://api.github.com/repos/${{ github.repository }}/releases?per_page=20" -Headers @{ Authorization = "Bearer ${{ github.token }}"; 'User-Agent' = 'ci' }
+            $asset = $rels | Where-Object { -not $_.draft } | ForEach-Object { $_.assets } | Where-Object { $_.name -eq 'HyprV-Hardnd-Setup-x64.exe' } | Select-Object -First 1
+            if (-not $asset) { throw "no release with an installer" }
+            Write-Host "Upgrade test base: $($asset.browser_download_url)"
+            Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $old -UseBasicParsing
+          }
+          catch { $haveOld = $false; Write-Host "::warning::could not get a previous installer ($($_.Exception.Message)) - upgrade test skipped" }
           if ($haveOld) {
             $u0 = Start-Process "$inst\unins000.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
             Start-Sleep -Seconds 3

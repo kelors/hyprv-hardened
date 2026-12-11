@@ -176,6 +176,10 @@ jobs:
             Set-VMProcessor -VM $vm -Count 4
             Set-VMMemory -VM $vm -DynamicMemoryEnabled $true
             Write-Host "sample VM created"
+            # Start it (no OS: it just sits at the firmware screen) so the
+            # details panel shows live state, memory, uptime and CPU graphs.
+            try { Start-VM -VM $vm -ErrorAction Stop; Write-Host "sample VM started: $((Get-VM -Name $vm.Name).State)" }
+            catch { Write-Host "sample VM could not start: $_" }
           } catch { Write-Host "no sample VM: $_" }
           # 2. Neutral machine name in the home tab title (GetComputerNameW reads this value).
           $cn = 'HKLM:\SYSTEM\CurrentControlSet\Control\ComputerName\ActiveComputerName'
@@ -205,7 +209,7 @@ jobs:
               [W32b]::mouse_event(0x0002, 0, 0, 0, 0); [W32b]::mouse_event(0x0004, 0, 0, 0, 0)
               Start-Sleep -Seconds 2
               [W32b]::SetCursorPos(5, 5) | Out-Null           # keep the pointer out of the picture
-              Start-Sleep -Seconds 1
+              Start-Sleep -Seconds 25                         # let the CPU / memory graphs fill in
             }
             $r = New-Object W32b+RECT
             [W32b]::DwmGetWindowAttribute($h, 9, [ref]$r, 16) | Out-Null
@@ -223,6 +227,7 @@ jobs:
           } finally {
             Set-ItemProperty $cn -Name ComputerName -Value $oldName
             Remove-Item "$dir\settings.json*" -Force -ErrorAction SilentlyContinue
+            try { Get-VM -Name "Windows 11 (example)" -ErrorAction Stop | Stop-VM -TurnOff -Force -ErrorAction SilentlyContinue } catch {}
             try { Get-VM -Name "Windows 11 (example)" -ErrorAction Stop | Remove-VM -Force } catch {}
           }
 

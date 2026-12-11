@@ -3,6 +3,14 @@
 All notable changes of this fork compared with upstream
 [jxy-s/hyprv](https://github.com/jxy-s/hyprv) (based on upstream commit `26ffce7`).
 
+## [v1.1.1-hardened] - 2026-12-11
+
+### Fixes
+- **Elevation on demand did not trigger:** when the account is not allowed to use Hyper-V, WMI
+  doesn't raise an "access denied" error at query time; the query just returns nothing. hyprv
+  now treats an empty answer from the Hyper-V management service as "access denied" and asks
+  for administrator rights (UAC) as intended.
+
 ## [v1.1.0-hardened] - 2026-12-11
 
 ### Added

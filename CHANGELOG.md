@@ -1,7 +1,20 @@
-# Changelog — hyprv-hardened
+# Changelog — HyprV Hardnd (hyprv-hardened)
 
 All notable changes of this fork compared with upstream
 [jxy-s/hyprv](https://github.com/jxy-s/hyprv) (based on upstream commit `26ffce7`).
+
+## [v1.3.0-hardened] - 2026-12-11
+
+### Changed
+- **Renamed to "HyprV Hardnd"**: executable (`HyprV Hardnd.exe`), window title, Start-menu and
+  desktop shortcuts, install folder (`Program Files\HyprV Hardnd`), file properties and release
+  assets (`HyprV-Hardnd-Setup-x64.exe`, `HyprV-Hardnd-x64.zip`). The installer silently removes a
+  previous "hyprv-hardened" install first; settings (`%LOCALAPPDATA%\hyprv`) are kept.
+
+### Fixes
+- **Window larger than the screen on first launch:** with no saved size, the window now opens at
+  80 % of the monitor's work area, centred; a saved size/position that no longer fits (e.g. saved
+  on a bigger monitor) is clamped to the work area.
 
 ## [v1.2.0-hardened] - 2026-12-11
 

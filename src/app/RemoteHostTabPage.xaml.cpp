@@ -262,7 +262,7 @@ namespace winrt::hyprv_app::implementation
         if (GetFileAttributesW(rdphostPath.c_str()) == INVALID_FILE_ATTRIBUTES)
         {
             m_hadConnectError = true;
-            m_lastErrorText   = L"hyprv-rdphost.exe was not found next to hyprv.exe.";
+            m_lastErrorText   = L"hyprv-rdphost.exe was not found next to the HyprV Hardnd executable.";
             ShowDisconnectedPlaceholder(m_lastErrorText, true);
             return;
         }
@@ -360,7 +360,7 @@ namespace winrt::hyprv_app::implementation
                     msg = L"The session host couldn't start the connection to this host.";
                     break;
                 case hyprv::ipc::RdpErrorCode::ProtocolError:
-                    msg = L"An internal protocol error occurred between hyprv and its session host.";
+                    msg = L"An internal protocol error occurred between HyprV Hardnd and its session host.";
                     break;
                 default:
                     msg = std::format(L"The remote session reported an error (code {}).", code);

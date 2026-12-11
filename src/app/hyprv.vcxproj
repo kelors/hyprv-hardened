@@ -61,8 +61,8 @@
     <WindowsPackageType Condition="'$(Configuration)'=='Release'">MSIX</WindowsPackageType>
     <WindowsAppSdkBootstrapInitialize Condition="'$(Configuration)'=='Debug'">true</WindowsAppSdkBootstrapInitialize>
     <WindowsAppSdkBootstrapInitialize Condition="'$(Configuration)'=='Release'">false</WindowsAppSdkBootstrapInitialize>
-    <!-- Final exe is hyprv.exe, regardless of the project's display name. -->
-    <TargetName>hyprv</TargetName>
+    <!-- hyprv-hardened: the product is named "HyprV Hardnd" (exe, .pri, shortcuts). -->
+    <TargetName>HyprV Hardnd</TargetName>
   </PropertyGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
   <ItemGroup Label="ProjectConfigurations">

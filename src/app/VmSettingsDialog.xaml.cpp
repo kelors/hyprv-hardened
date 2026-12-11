@@ -2107,7 +2107,7 @@ namespace winrt::hyprv_app::implementation
         if (auto t = physNoDisksText())
         {
             t.Text(winrt::hstring{ (!any && !IsProcessElevated())
-                ? L"Run hyprv as administrator to attach a physical disk."
+                ? L"Run HyprV Hardnd as administrator to attach a physical disk."
                 : L"No offline physical disks are available." });
             t.Visibility(any ? Microsoft::UI::Xaml::Visibility::Collapsed
                              : Microsoft::UI::Xaml::Visibility::Visible);

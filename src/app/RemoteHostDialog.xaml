@@ -99,7 +99,7 @@
 
             <TextBlock Style="{StaticResource HintText}"
                        Margin="0,12,0,0"
-                       Text="You'll be asked for your password each time you connect — hyprv never stores it. Windows can still remember it via its own sign-in prompt." />
+                       Text="You'll be asked for your password each time you connect — HyprV Hardnd never stores it. Windows can still remember it via its own sign-in prompt." />
 
             <!-- Per-host Remote Desktop options. Collapsed by default so the form
                  stays compact; a new host seeds these from Settings → Remote

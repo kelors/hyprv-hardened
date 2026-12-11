@@ -825,6 +825,50 @@ namespace winrt::hyprv_app::implementation
                         havePos ? 1 : 0, haveSize ? 1 : 0, m_windowHwnd);
         }
 
+        // hyprv-hardened: make sure the window fits the screen it's on. On a
+        // first launch (no saved size) WinUI's default size can be larger than
+        // a laptop screen, and a size saved on a bigger monitor can overflow a
+        // smaller one. First launch: 80 % of the monitor's work area, centred.
+        // Otherwise: clamp to the work area and pull the window back inside it.
+        if (m_windowHwnd)
+        {
+            HMONITOR mon = MonitorFromWindow(m_windowHwnd, MONITOR_DEFAULTTONEAREST);
+            MONITORINFO mi{ sizeof(mi) };
+            RECT cur{};
+            if (mon && GetMonitorInfoW(mon, &mi) && GetWindowRect(m_windowHwnd, &cur))
+            {
+                const RECT wa   = mi.rcWork;
+                const int  waW  = wa.right - wa.left;
+                const int  waH  = wa.bottom - wa.top;
+                int x = cur.left, y = cur.top;
+                int w = cur.right - cur.left, h = cur.bottom - cur.top;
+                if (!haveSize)
+                {
+                    w = waW * 8 / 10;
+                    h = waH * 8 / 10;
+                    x = wa.left + (waW - w) / 2;
+                    y = wa.top  + (waH - h) / 2;
+                }
+                else
+                {
+                    w = (std::min)(w, waW);
+                    h = (std::min)(h, waH);
+                    x = (std::max)((long)x, wa.left);
+                    y = (std::max)((long)y, wa.top);
+                    if (x + w > wa.right)  x = wa.right  - w;
+                    if (y + h > wa.bottom) y = wa.bottom - h;
+                }
+                if (x != cur.left || y != cur.top ||
+                    w != cur.right - cur.left || h != cur.bottom - cur.top)
+                {
+                    SetWindowPos(m_windowHwnd, nullptr, x, y, w, h,
+                                 SWP_NOZORDER | SWP_NOACTIVATE);
+                    HyprvAppLog(L"[settings] fitted window to work area: (%d,%d) %dx%d",
+                                x, y, w, h);
+                }
+            }
+        }
+
         // Rail + flyout visibility — both default to hidden (per Settings),
         // so the welcome tab is the primary surface on a fresh install.
         // Width is preserved separately from visibility so toggling off →
@@ -2596,7 +2640,7 @@ namespace winrt::hyprv_app::implementation
         {
             hyprv::app::ui::ShowErrorDialog(get_weak(),
                 std::wstring{ L"Debugger launch disabled" },
-                std::wstring{ L"hyprv-hardened runs as administrator, and the debugger command "
+                std::wstring{ L"HyprV Hardnd runs as administrator, and the debugger command "
                     L"comes from settings.json, which any non-elevated program can modify. "
                     L"Launching it from here would let such a program run code as "
                     L"administrator, so this feature is disabled in this build." });

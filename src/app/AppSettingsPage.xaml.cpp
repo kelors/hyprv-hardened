@@ -410,7 +410,7 @@ namespace winrt::hyprv_app::implementation
         {
             auto restoreRow = MakeToggleRow(
                 L"Restore open tabs on launch",
-                L"Reopen the tabs that were active when hyprv was last closed.",
+                L"Reopen the tabs that were active when HyprV Hardnd was last closed.",
                 !s.OpenTabs().empty(),
                 [](bool on) {
                     // OFF -> clear the persisted snapshot so next launch is

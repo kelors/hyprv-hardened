@@ -1,5 +1,5 @@
-# Builds hyprv-hardened as a standalone (unpackaged, self-contained) Windows app:
-# a folder with hyprv.exe + hyprv-rdphost.exe + the Windows App SDK runtime.
+# Builds HyprV Hardnd (hardened fork of hyprv) as a standalone (unpackaged, self-contained) Windows app:
+# a folder with "HyprV Hardnd.exe" + hyprv-rdphost.exe + the Windows App SDK runtime.
 #  - every push / manual run: build + checks, zip uploaded as a workflow artifact
 #  - a GitHub Release published from the web UI (tag "v*"): same build, then the zip and
 #    SHA-256 sums are attached to that release
@@ -48,24 +48,24 @@ jobs:
         shell: pwsh
         run: |
           $out = "bin\x64\Release"
-          if (-not (Test-Path "$out\hyprv.exe"))         { throw "hyprv.exe missing" }
+          if (-not (Test-Path "$out\HyprV Hardnd.exe"))  { throw "HyprV Hardnd.exe missing" }
           if (-not (Test-Path "$out\hyprv-rdphost.exe")) { throw "hyprv-rdphost.exe missing" }
-          New-Item -ItemType Directory -Force dist\hyprv-hardened | Out-Null
-          Copy-Item "$out\*" dist\hyprv-hardened -Recurse -Exclude *.pdb,*.lib,*.exp,*.ilk
-          Copy-Item LICENSE, README.md, CHANGELOG.md dist\hyprv-hardened
+          New-Item -ItemType Directory -Force "dist\HyprV Hardnd" | Out-Null
+          Copy-Item "$out\*" "dist\HyprV Hardnd" -Recurse -Exclude *.pdb,*.lib,*.exp,*.ilk
+          Copy-Item LICENSE, README.md, CHANGELOG.md "dist\HyprV Hardnd"
           # The embedded manifest must run as invoker (elevation is requested on demand at runtime).
-          $txt = [System.Text.Encoding]::ASCII.GetString([System.IO.File]::ReadAllBytes("dist\hyprv-hardened\hyprv.exe"))
-          if ($txt -notmatch 'requestedExecutionLevel level="asInvoker"') { throw "hyprv.exe manifest is not asInvoker" }
+          $txt = [System.Text.Encoding]::ASCII.GetString([System.IO.File]::ReadAllBytes("dist\HyprV Hardnd\HyprV Hardnd.exe"))
+          if ($txt -notmatch 'requestedExecutionLevel level="asInvoker"') { throw "HyprV Hardnd.exe manifest is not asInvoker" }
           Write-Host "Manifest asInvoker - OK"
-          Get-FileHash dist\hyprv-hardened\hyprv.exe, dist\hyprv-hardened\hyprv-rdphost.exe -Algorithm SHA256 | Format-List
+          Get-FileHash "dist\HyprV Hardnd\HyprV Hardnd.exe", "dist\HyprV Hardnd\hyprv-rdphost.exe" -Algorithm SHA256 | Format-List
 
       - name: Smoke test (the app must start and stay up for 15 s)
         shell: pwsh
         run: |
-          $p = Start-Process -FilePath "dist\hyprv-hardened\hyprv.exe" -PassThru
+          $p = Start-Process -FilePath "dist\HyprV Hardnd\HyprV Hardnd.exe" -PassThru
           Start-Sleep -Seconds 15
-          if ($p.HasExited) { throw "hyprv.exe exited early with code $($p.ExitCode)" }
-          Write-Host "hyprv.exe still running after 15 s - OK"
+          if ($p.HasExited) { throw "HyprV Hardnd.exe exited early with code $($p.ExitCode)" }
+          Write-Host "HyprV Hardnd.exe still running after 15 s - OK"
           Stop-Process -Id $p.Id -Force
 
       - name: Installer (Inno Setup)
@@ -77,13 +77,13 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw "Inno Setup install failed" }
           }
           $ver = (Select-String -Path src\app\hyprv.rc -Pattern 'VALUE "FileVersion",\s*"([\d.]+)"').Matches[0].Groups[1].Value
-          & $iscc /Qp "/DMyAppVersion=$ver" "/DSourceDir=..\dist\hyprv-hardened" installer\hyprv-hardened.iss
+          & $iscc /Qp "/DMyAppVersion=$ver" "/DSourceDir=..\dist\HyprV Hardnd" installer\hyprv-hardened.iss
           if ($LASTEXITCODE -ne 0) { throw "ISCC failed" }
           # Silent install / uninstall round-trip
-          $p = Start-Process dist\hyprv-hardened-setup-x64.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
+          $p = Start-Process dist\HyprV-Hardnd-Setup-x64.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "silent install failed ($($p.ExitCode))" }
-          $inst = "$env:ProgramFiles\hyprv-hardened"
-          if (-not (Test-Path "$inst\hyprv.exe")) { throw "hyprv.exe not installed" }
+          $inst = "$env:ProgramFiles\HyprV Hardnd"
+          if (-not (Test-Path "$inst\HyprV Hardnd.exe")) { throw "HyprV Hardnd.exe not installed" }
           Write-Host "Installed to $inst - OK"
           $u = Start-Process "$inst\unins000.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
           if ($u.ExitCode -ne 0) { throw "silent uninstall failed ($($u.ExitCode))" }
@@ -92,8 +92,8 @@ jobs:
       - name: Zip + SHA-256 sums
         shell: pwsh
         run: |
-          Compress-Archive -Path dist\hyprv-hardened -DestinationPath dist\hyprv-hardened-x64.zip -Force
-          $lines = foreach ($f in @("dist\hyprv-hardened-setup-x64.exe", "dist\hyprv-hardened-x64.zip", "dist\hyprv-hardened\hyprv.exe", "dist\hyprv-hardened\hyprv-rdphost.exe")) {
+          Compress-Archive -Path "dist\HyprV Hardnd" -DestinationPath dist\HyprV-Hardnd-x64.zip -Force
+          $lines = foreach ($f in @("dist\HyprV-Hardnd-Setup-x64.exe", "dist\HyprV-Hardnd-x64.zip", "dist\HyprV Hardnd\HyprV Hardnd.exe", "dist\HyprV Hardnd\hyprv-rdphost.exe")) {
             $h = (Get-FileHash $f -Algorithm SHA256).Hash
             "$h  $(Split-Path $f -Leaf)"
           }
@@ -102,10 +102,10 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with:
-          name: hyprv-hardened-x64
+          name: HyprV-Hardnd-x64
           path: |
-            dist/hyprv-hardened-setup-x64.exe
-            dist/hyprv-hardened-x64.zip
+            dist/HyprV-Hardnd-Setup-x64.exe
+            dist/HyprV-Hardnd-x64.zip
             dist/SHA256SUMS.txt
           if-no-files-found: error
 
@@ -120,7 +120,7 @@ jobs:
 
       - uses: actions/download-artifact@v8
         with:
-          name: hyprv-hardened-x64
+          name: HyprV-Hardnd-x64
           path: dist
 
       - name: Release notes from CHANGELOG
@@ -140,9 +140,9 @@ jobs:
 
       - uses: softprops/action-gh-release@v3
         with:
-          name: hyprv-hardened ${{ github.ref_name }}
+          name: HyprV Hardnd ${{ github.ref_name }}
           body_path: notes.md
           files: |
-            dist/hyprv-hardened-setup-x64.exe
-            dist/hyprv-hardened-x64.zip
+            dist/HyprV-Hardnd-Setup-x64.exe
+            dist/HyprV-Hardnd-x64.zip
             dist/SHA256SUMS.txt

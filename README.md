@@ -1,14 +1,14 @@
 <div align="center">
 
-<img src="src/resources/hyprv.png" alt="hyprv" width="128" height="128" />
+<img src="src/resources/hyprv.png" alt="HyprV Hardnd" width="128" height="128" />
 
-# hyprv-hardened
+# HyprV Hardnd
 
 **A security- and reliability-hardened fork of [hyprv](https://github.com/jxy-s/hyprv),
 a modern tabbed Hyper-V Manager &amp; Remote Desktop client for Windows.**
 
-[![Download installer](https://img.shields.io/badge/Download-Installer%20(x64)-0078D6?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/kelors/hyprv-hardened/releases/latest/download/hyprv-hardened-setup-x64.exe)
-[![Download portable](https://img.shields.io/badge/Download-Portable%20zip-5C6BC0?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/kelors/hyprv-hardened/releases/latest/download/hyprv-hardened-x64.zip)
+[![Download installer](https://img.shields.io/badge/Download-Installer%20(x64)-0078D6?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/kelors/hyprv-hardened/releases/latest/download/HyprV-Hardnd-Setup-x64.exe)
+[![Download portable](https://img.shields.io/badge/Download-Portable%20zip-5C6BC0?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/kelors/hyprv-hardened/releases/latest/download/HyprV-Hardnd-x64.zip)
 [![Build](https://img.shields.io/github/actions/workflow/status/kelors/hyprv-hardened/build.yml?branch=main&style=for-the-badge&label=build)](https://github.com/kelors/hyprv-hardened/actions/workflows/build.yml)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg?style=for-the-badge)](LICENSE)
 
@@ -26,7 +26,7 @@ a modern tabbed Hyper-V Manager &amp; Remote Desktop client for Windows.**
 Manager: every VM opens as a **tab with a real RDP session** (enhanced mode, clipboard, dynamic
 resize, DPI), with a hardware editor, checkpoints, tear-away tabs and more.
 
-**hyprv-hardened** is a fork of hyprv that fixes the security flaws, hangs and bugs found
+**HyprV Hardnd** (repository `hyprv-hardened`) is a fork of hyprv that fixes the security flaws, hangs and bugs found
 during a full review of the code. See the [CHANGELOG](CHANGELOG.md) for details. In short:
 
 - **Security:** remote RDP server identity verification, confirmations that can no longer be
@@ -39,18 +39,18 @@ during a full review of the code. See the [CHANGELOG](CHANGELOG.md) for details.
 ### Download and run
 
 **Installer (recommended)**
-1. Download **[hyprv-hardened-setup-x64.exe](https://github.com/kelors/hyprv-hardened/releases/latest/download/hyprv-hardened-setup-x64.exe)**.
+1. Download **[HyprV-Hardnd-Setup-x64.exe](https://github.com/kelors/hyprv-hardened/releases/latest/download/HyprV-Hardnd-Setup-x64.exe)**.
 2. *(Recommended)* Check its hash against the release's `SHA256SUMS.txt`:
-   `Get-FileHash .\hyprv-hardened-setup-x64.exe`
+   `Get-FileHash .\HyprV-Hardnd-Setup-x64.exe`
 3. Run it (Windows may show a SmartScreen warning once, see below). It installs into
-   `C:\Program Files\hyprv-hardened` with a Start-menu shortcut and an uninstaller.
+   `C:\Program Files\HyprV Hardnd` with a Start-menu shortcut and an uninstaller.
    Installed files don't carry the "downloaded from the Internet" mark, so there is no
    security prompt at each launch.
 
 **Portable zip**
-1. Download **[hyprv-hardened-x64.zip](https://github.com/kelors/hyprv-hardened/releases/latest/download/hyprv-hardened-x64.zip)**.
+1. Download **[HyprV-Hardnd-x64.zip](https://github.com/kelors/hyprv-hardened/releases/latest/download/HyprV-Hardnd-x64.zip)**.
 2. Right-click the zip → **Properties** → tick **Unblock** → OK, then extract it.
-3. Run `hyprv.exe`.
+3. Run `HyprV Hardnd.exe`.
 
 If your account isn't in "Hyper-V Administrators", hyprv asks for administrator rights (UAC).
 
@@ -67,7 +67,7 @@ If your account isn't in "Hyper-V Administrators", hyprv asks for administrator 
   PowerShell: `Add-LocalGroupMember -SID "S-1-5-32-578" -Member $env:USERNAME`, then sign out
   and back in): hyprv then runs without UAC, which is safer. Otherwise it asks for UAC at launch;
   in that case keep its folder somewhere only administrators can modify (e.g.
-  `C:\Program Files\hyprv-hardened`).
+  `C:\Program Files\HyprV Hardnd`).
 - **Requirements:** Windows 11 x64 (same as upstream), Hyper-V enabled for VMs (Remote Desktop
   hosts work without it).
 - Provided "AS IS", without warranty (MIT license).
@@ -89,7 +89,7 @@ Hyper-V : chaque VM s'ouvre dans un **onglet avec une vraie session RDP** (mode 
 presse-papiers, redimensionnement, DPI), avec un éditeur de matériel, les points de contrôle,
 le détachement d'onglets en fenêtres, etc.
 
-**hyprv-hardened** est un fork de hyprv qui corrige les failles de sécurité, les blocages et
+**HyprV Hardnd** (dépôt `hyprv-hardened`) est un fork de hyprv qui corrige les failles de sécurité, les blocages et
 les bugs trouvés lors d'une relecture complète du code. Le détail est dans le
 [CHANGELOG](CHANGELOG.md). En résumé :
 
@@ -105,18 +105,18 @@ les bugs trouvés lors d'une relecture complète du code. Le détail est dans le
 ### Télécharger et lancer
 
 **Installeur (recommandé)**
-1. Télécharge **[hyprv-hardened-setup-x64.exe](https://github.com/kelors/hyprv-hardened/releases/latest/download/hyprv-hardened-setup-x64.exe)**.
+1. Télécharge **[HyprV-Hardnd-Setup-x64.exe](https://github.com/kelors/hyprv-hardened/releases/latest/download/HyprV-Hardnd-Setup-x64.exe)**.
 2. *(Recommandé)* Vérifie l'empreinte avec le `SHA256SUMS.txt` de la release :
-   `Get-FileHash .\hyprv-hardened-setup-x64.exe`
+   `Get-FileHash .\HyprV-Hardnd-Setup-x64.exe`
 3. Lance-le (SmartScreen peut avertir une fois, voir plus bas). Il installe dans
-   `C:\Program Files\hyprv-hardened`, avec un raccourci dans le menu Démarrer et un
+   `C:\Program Files\HyprV Hardnd`, avec un raccourci dans le menu Démarrer et un
    désinstalleur. Les fichiers installés ne portent pas la marque « téléchargé depuis
    Internet » : plus d'avertissement de sécurité à chaque lancement.
 
 **Version portable (zip)**
-1. Télécharge **[hyprv-hardened-x64.zip](https://github.com/kelors/hyprv-hardened/releases/latest/download/hyprv-hardened-x64.zip)**.
+1. Télécharge **[HyprV-Hardnd-x64.zip](https://github.com/kelors/hyprv-hardened/releases/latest/download/HyprV-Hardnd-x64.zip)**.
 2. Clic droit sur le zip → **Propriétés** → coche **Débloquer** → OK, puis décompresse-le.
-3. Lance `hyprv.exe`.
+3. Lance `HyprV Hardnd.exe`.
 
 Si ton compte n'est pas dans « Administrateurs Hyper-V », hyprv demande les droits
 administrateur (UAC).
@@ -134,7 +134,7 @@ administrateur (UAC).
   groupe (PowerShell admin : `Add-LocalGroupMember -SID "S-1-5-32-578" -Member $env:USERNAME`,
   puis déconnexion/reconnexion) : hyprv tourne alors sans UAC, ce qui est plus sûr. Sinon il
   demande l'UAC au lancement ; dans ce cas, place son dossier dans un emplacement que seuls
-  les administrateurs peuvent modifier (ex. `C:\Program Files\hyprv-hardened`).
+  les administrateurs peuvent modifier (ex. `C:\Program Files\HyprV Hardnd`).
 - **Prérequis :** Windows 11 x64 (comme le projet d'origine), Hyper-V activé pour les VM (les hôtes
   Bureau à distance fonctionnent sans).
 - Fourni « TEL QUEL », sans garantie (licence MIT).

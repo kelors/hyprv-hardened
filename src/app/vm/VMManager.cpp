@@ -133,9 +133,9 @@ namespace hyprv::app::vm
         {
         case ConnectStatus::HyperVUnavailable:
             return L"Hyper-V isn't enabled on this PC. Turn it on in Windows Features "
-                   L"and restart hyprv.";
+                   L"and restart HyprV Hardnd.";
         case ConnectStatus::AccessDenied:
-            return L"hyprv can't access Hyper-V. Run it as administrator, or add your "
+            return L"HyprV Hardnd can't access Hyper-V. Run it as administrator, or add your "
                    L"account to the Hyper-V Administrators group and sign back in.";
         case ConnectStatus::Other:
             return L"Couldn't connect to Hyper-V on this PC. " + m_connectDetail;
@@ -3320,7 +3320,7 @@ namespace hyprv::app::vm
             auto sc = std::move(rows.front());
             auto in = sc.SpawnMethodIn(L"InitiateShutdown");
             in.Set(L"Force", force);
-            in.Set(L"Reason", std::wstring{ L"Shut down requested from hyprv" });
+            in.Set(L"Reason", std::wstring{ L"Shut down requested from HyprV Hardnd" });
             auto out = sc.InvokeMethod(L"InitiateShutdown", in);
             uint32_t ret = out.GetUInt32(L"ReturnValue").value_or(~0u);
             HyprvAppLog(L"[vmm] ShutdownVM guid=%s force=%d -> ret=%u",

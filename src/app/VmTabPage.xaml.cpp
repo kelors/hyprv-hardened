@@ -1012,7 +1012,7 @@ namespace winrt::hyprv_app::implementation
         if (GetFileAttributesW(rdphostPath.c_str()) == INVALID_FILE_ATTRIBUTES)
         {
             Log(L"[main] rdphost not found");
-            SetStatus(L"hyprv-rdphost.exe not found near hyprv.exe");
+            SetStatus(L"hyprv-rdphost.exe not found next to the HyprV Hardnd executable");
             return;
         }
 
@@ -1343,7 +1343,7 @@ namespace winrt::hyprv_app::implementation
                           L"to this VM. Make sure the VM is running and try again.";
                     break;
                 case hyprv::ipc::RdpErrorCode::ProtocolError:
-                    msg = L"An internal protocol error occurred between hyprv and "
+                    msg = L"An internal protocol error occurred between HyprV Hardnd and "
                           L"its session host.";
                     break;
                 default:

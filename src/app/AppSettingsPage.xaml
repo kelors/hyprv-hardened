@@ -152,7 +152,7 @@
                  IsClosable="False"
                  IsOpen="False"
                  Title="Restart required"
-                 Message="Some changes won't fully take effect until hyprv is restarted."
+                 Message="Some changes won't fully take effect until HyprV Hardnd is restarted."
                  Margin="12,0,12,8">
             <InfoBar.ActionButton>
                 <Button Content="Restart now" Click="OnRestartNowClick" />

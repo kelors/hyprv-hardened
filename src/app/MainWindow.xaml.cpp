@@ -4219,6 +4219,9 @@ namespace winrt::hyprv_app::implementation
         if (action == 1) return;               // quit: normal close
         args.Cancel(true);
         if (action == 2) { HideToTray(); return; }
+        // Closed from the taskbar while minimized: show the window first,
+        // otherwise the question would open in an invisible window.
+        if (m_windowHwnd && IsIconic(m_windowHwnd)) ShowWindow(m_windowHwnd, SW_RESTORE);
         AskCloseActionAsync();
     }
 

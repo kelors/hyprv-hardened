@@ -151,6 +151,81 @@ jobs:
           } catch { Write-Host "UI automation failed: $_" }
           Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
 
+      - name: README screenshot (dark theme, panels open, sample VM)
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Drawing, UIAutomationClient, UIAutomationTypes
+          Add-Type @"
+          using System; using System.Runtime.InteropServices;
+          public static class W32b {
+            [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; }
+            [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr h, int a, out RECT r, int s);
+            [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+            [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+            [DllImport("user32.dll")] public static extern void mouse_event(int f, int x, int y, int d, int e);
+          }
+          "@
+          New-Item -ItemType Directory -Force screenshots | Out-Null
+          # 1. A sample VM (needs the Hyper-V service on the runner; skipped if absent).
+          try {
+            Import-Module Hyper-V -ErrorAction Stop
+            $vhd = "$env:RUNNER_TEMP\win11-example.vhdx"
+            New-VHD -Path $vhd -SizeBytes 64GB -Dynamic -ErrorAction Stop | Out-Null
+            $vm = New-VM -Name "Windows 11 (example)" -Generation 2 -MemoryStartupBytes 4GB -VHDPath $vhd -ErrorAction Stop
+            Set-VMProcessor -VM $vm -Count 4
+            Set-VMMemory -VM $vm -DynamicMemoryEnabled $true
+            Write-Host "sample VM created"
+          } catch { Write-Host "no sample VM: $_" }
+          # 2. Neutral machine name in the home tab title (GetComputerNameW reads this value).
+          $cn = 'HKLM:\SYSTEM\CurrentControlSet\Control\ComputerName\ActiveComputerName'
+          $oldName = (Get-ItemProperty $cn).ComputerName
+          Set-ItemProperty $cn -Name ComputerName -Value 'HYPERV-LAB'
+          # 3. Settings: English, dark theme, both side panels open.
+          $dir = "$env:LOCALAPPDATA\hyprv"
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          Remove-Item "$dir\settings.json*" -Force -ErrorAction SilentlyContinue
+          '{ "general": { "language": "en", "checkForUpdates": false }, "appearance": { "theme": "dark" }, "window": { "railVisible": true, "flyoutVisible": true } }' | Set-Content "$dir\settings.json" -Encoding utf8
+          try {
+            $p = Start-Process -FilePath "dist\HyprV Hardnd\HyprV Hardnd.exe" -PassThru
+            Start-Sleep -Seconds 15
+            $p.Refresh(); $h = $p.MainWindowHandle
+            [W32b]::SetForegroundWindow($h) | Out-Null
+            # Select the sample VM's row on the home page: the details panel follows it.
+            $root = [System.Windows.Automation.AutomationElement]::RootElement
+            $cond = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ProcessIdProperty, $p.Id)
+            $win = $root.FindFirst([System.Windows.Automation.TreeScope]::Children, $cond)
+            $nameCond = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::NameProperty, "Windows 11 (example)")
+            $hits = $win.FindAll([System.Windows.Automation.TreeScope]::Descendants, $nameCond)
+            Write-Host "elements named like the VM: $($hits.Count)"
+            if ($hits.Count -gt 0) {
+              $last = $hits[$hits.Count - 1]                  # the home-page row (rail item comes first)
+              $rc = $last.Current.BoundingRectangle
+              [W32b]::SetCursorPos([int]($rc.X + $rc.Width / 2), [int]($rc.Y + $rc.Height / 2)) | Out-Null
+              [W32b]::mouse_event(0x0002, 0, 0, 0, 0); [W32b]::mouse_event(0x0004, 0, 0, 0, 0)
+              Start-Sleep -Seconds 2
+              [W32b]::SetCursorPos(5, 5) | Out-Null           # keep the pointer out of the picture
+              Start-Sleep -Seconds 1
+            }
+            $r = New-Object W32b+RECT
+            [W32b]::DwmGetWindowAttribute($h, 9, [ref]$r, 16) | Out-Null
+            $w = $r.R - $r.L; $hh = $r.B - $r.T
+            $bmp = New-Object System.Drawing.Bitmap $w, $hh
+            $g = [System.Drawing.Graphics]::FromImage($bmp)
+            $g.CopyFromScreen($r.L, $r.T, 0, 0, (New-Object System.Drawing.Size $w, $hh))
+            $bmp.Save("screenshots\readme.png", [System.Drawing.Imaging.ImageFormat]::Png)
+            $g.Dispose(); $bmp.Dispose()
+            $b64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes("screenshots\readme.png"))
+            Write-Host "PNGBEGIN readme ${w}x${hh}"
+            for ($i = 0; $i -lt $b64.Length; $i += 4000) { Write-Host ("PNG " + $b64.Substring($i, [Math]::Min(4000, $b64.Length - $i))) }
+            Write-Host "PNGEND readme"
+            Stop-Process -Id $p.Id -Force
+          } finally {
+            Set-ItemProperty $cn -Name ComputerName -Value $oldName
+            Remove-Item "$dir\settings.json*" -Force -ErrorAction SilentlyContinue
+            try { Get-VM -Name "Windows 11 (example)" -ErrorAction Stop | Remove-VM -Force } catch {}
+          }
+
       - uses: actions/upload-artifact@v7
         if: always()
         with:

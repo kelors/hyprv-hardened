@@ -62,11 +62,42 @@ jobs:
       - name: Smoke test (the app must start and stay up for 15 s)
         shell: pwsh
         run: |
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          New-Item -ItemType Directory -Force screenshots | Out-Null
+          function Shot($name) {
+            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            $g = [System.Drawing.Graphics]::FromImage($bmp)
+            $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+            $bmp.Save("screenshots\$name.png", [System.Drawing.Imaging.ImageFormat]::Png)
+            $g.Dispose(); $bmp.Dispose()
+          }
           $p = Start-Process -FilePath "dist\HyprV Hardnd\HyprV Hardnd.exe" -PassThru
           Start-Sleep -Seconds 15
           if ($p.HasExited) { throw "HyprV Hardnd.exe exited early with code $($p.ExitCode)" }
           Write-Host "HyprV Hardnd.exe still running after 15 s - OK"
+          try { Shot "english" } catch { Write-Host "screenshot failed: $_" }
           Stop-Process -Id $p.Id -Force
+          Start-Sleep -Seconds 2
+          # Same again with the French interface forced in settings.json.
+          $sf = "$env:LOCALAPPDATA\hyprv\settings.json"
+          if (-not (Test-Path $sf)) { throw "settings.json not created by the first run" }
+          $j = Get-Content $sf -Raw | ConvertFrom-Json
+          $j.general | Add-Member -NotePropertyName language -NotePropertyValue 'fr' -Force
+          $j | ConvertTo-Json -Depth 20 | Set-Content $sf -Encoding utf8
+          $p = Start-Process -FilePath "dist\HyprV Hardnd\HyprV Hardnd.exe" -PassThru
+          Start-Sleep -Seconds 15
+          if ($p.HasExited) { throw "French UI: HyprV Hardnd.exe exited early with code $($p.ExitCode)" }
+          Write-Host "French UI: still running after 15 s - OK"
+          try { Shot "french" } catch { Write-Host "screenshot failed: $_" }
+          Stop-Process -Id $p.Id -Force
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: screenshots
+          path: screenshots/
+          if-no-files-found: ignore
 
       - name: Installer (Inno Setup)
         shell: pwsh

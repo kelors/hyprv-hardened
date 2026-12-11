@@ -105,6 +105,23 @@ namespace
         }
     }
 
+    // Deterministic check: is "Hyper-V Administrators" (S-1-5-32-578) enabled
+    // in this process's token? (If Windows ever filtered it from a
+    // non-elevated token, this returns false and we just ask for UAC: safe.)
+    bool InHyperVAdministrators()
+    {
+        SID_IDENTIFIER_AUTHORITY nt = SECURITY_NT_AUTHORITY;
+        PSID sid = nullptr;
+        BOOL member = FALSE;
+        if (AllocateAndInitializeSid(&nt, 2, SECURITY_BUILTIN_DOMAIN_RID, 578,
+                                     0, 0, 0, 0, 0, 0, &sid))
+        {
+            if (!CheckTokenMembership(nullptr, sid, &member)) member = FALSE;
+            FreeSid(sid);
+        }
+        return member != FALSE;
+    }
+
     // True when Hyper-V's WMI namespace refuses this (non-elevated) process.
     // Members of "Hyper-V Administrators" are allowed without elevation.
     // Hyper-V not installed (invalid namespace) => false: remote-desktop
@@ -201,7 +218,7 @@ namespace winrt::hyprv_app::implementation
         // user-writable folder can be abused by unelevated programs.
         // Otherwise relaunch elevated; if the user declines, continue
         // unelevated (hyprv then explains it can't access Hyper-V).
-        if (!IsElevated() && HyperVAccessDenied())
+        if (!IsElevated() && (!InHyperVAdministrators() || HyperVAccessDenied()))
         {
             ReleaseSingleInstance();
             if (RelaunchElevated())

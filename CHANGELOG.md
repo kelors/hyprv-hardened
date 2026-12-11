@@ -10,6 +10,9 @@ All notable changes of this fork compared with upstream
   doesn't raise an "access denied" error at query time; the query just returns nothing. hyprv
   now treats an empty answer from the Hyper-V management service as "access denied" and asks
   for administrator rights (UAC) as intended.
+- The decision no longer depends on WMI alone: hyprv first checks, in its own security token,
+  whether the account is in "Hyper-V Administrators" (`S-1-5-32-578`). Not a member and not
+  elevated → UAC prompt.
 
 ## [v1.1.0-hardened] - 2026-12-11
 

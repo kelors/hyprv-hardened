@@ -88,13 +88,13 @@ jobs:
           # Upgrade test: install the latest PUBLISHED release first, then this
           # build in update mode (/SILENT). The installed folder must then hold
           # exactly this build's files (+ the uninstaller): nothing stale left.
-          $u0 = Start-Process "$inst\unins000.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
-          Start-Sleep -Seconds 3
           $old = "$env:RUNNER_TEMP\old-setup.exe"
           $haveOld = $true
           try { Invoke-WebRequest -Uri "https://github.com/${{ github.repository }}/releases/latest/download/HyprV-Hardnd-Setup-x64.exe" -OutFile $old -UseBasicParsing }
-          catch { $haveOld = $false; Write-Host "::warning::no published release to upgrade from - upgrade test skipped" }
+          catch { $haveOld = $false; Write-Host "::warning::could not download the latest release ($($_.Exception.Message)) - upgrade test skipped" }
           if ($haveOld) {
+            $u0 = Start-Process "$inst\unins000.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
+            Start-Sleep -Seconds 3
             $p0 = Start-Process $old -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
             if ($p0.ExitCode -ne 0) { throw "install of the previous release failed ($($p0.ExitCode))" }
             # A file the old version "installed" that the new one doesn't ship

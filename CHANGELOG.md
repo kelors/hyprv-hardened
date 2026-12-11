@@ -1,0 +1,48 @@
+# Changelog — hyprv-hardened
+
+All notable changes of this fork compared with upstream
+[jxy-s/hyprv](https://github.com/jxy-s/hyprv) (based on upstream commit `26ffce7`).
+
+## [v1.0.1-hardened] - 2026-12-11
+
+First release of the hardened fork.
+
+### Security
+- **Remote Desktop hosts:** the server identity is now verified (`AuthenticationLevel` 2). If it
+  can't be verified, Windows shows its usual certificate warning and you choose whether to continue.
+  Upstream connected silently (`0`), which let a spoofed host collect the credentials you type.
+  The local VM console (localhost) is unchanged.
+- **Confirmations fail closed:** if the window that should ask for confirmation is gone, a
+  destructive action (turn off, reset, revert, delete VM) is no longer run.
+- **"Delete VM + disks"** no longer deletes a disk file still used by another VM or checkpoint.
+  If that check fails, no file is deleted.
+- **IPC pipe between hyprv and hyprv-rdphost:** owner-only DACL, remote clients rejected,
+  first-instance only, the connecting process must be the spawned child, message size capped.
+- **rdphost** no longer accepts a raw pointer in a window message (any desktop process could make
+  it free an arbitrary address).
+- **Debugger launcher** is refused while hyprv runs elevated: its command line comes from
+  `settings.json`, which any non-elevated process of the user can rewrite.
+
+### Fixes
+- **"Not running" on non-English Windows:** WMI is now queried with en-US strings (`MS_409`) and
+  the localized `Caption='Virtual Machine'` filter was removed.
+- **Hyper-V jobs are really awaited:** WMI reference out-params (`Job`) were always read as empty,
+  so failed operations reported success. Failures are now shown.
+- **Freezes:** bounded rdphost handshake (no more permanent UI hang), no settings deadlock when
+  logging, closing tabs/windows no longer blocks the UI for 2 s per tab.
+- **Crashes:** opening a dialog while another one is open no longer terminates the app;
+  an invalid `settings.json` no longer prevents startup.
+- **VM settings dialog:** a partly failed Save reloads the dialog from the VM's real state and
+  lists every error (no more replayed additions / duplicate NICs); Add/Remove SCSI controller
+  (applied immediately) is refused while other storage edits are unsaved; physical-disk
+  pass-through shows a warning and never offers a disk already passed through or already queued;
+  cleared number fields keep their value; VLAN ranges are clamped (no more endless loop).
+- **RDP tabs:** callbacks from a torn-down session are ignored, no rdphost is respawned after a
+  tab is closed, the window subclass is removed on destroy.
+
+### Changed
+- hyprv now **asks for administrator rights (UAC) at every launch** (Hyper-V's WMI API only
+  answers administrators / members of "Hyper-V Administrators").
+- Distributed as a **standalone zip** (unpackaged, self-contained Windows App SDK). The upstream
+  MSIX / `.appinstaller` pipeline (silent auto-update from upstream releases) was removed.
+- The upstream author's AI-agent configuration (`.claude/`) was removed from the repository.

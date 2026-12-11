@@ -4,13 +4,12 @@
     Stamp one version (X.Y.Z.W) across every place hyprv records it, in lockstep.
 
 .DESCRIPTION
-    A release version lives in three files; this keeps them consistent so the MSIX,
-    the .appinstaller, and the EXE properties never drift apart:
+    A release version lives in three files; this keeps them consistent so the EXE
+    properties never drift apart (hyprv-hardened ships a standalone zip, no MSIX):
 
       * src/package/Package.appxmanifest   <Identity Version="...">
-          The source of truth. tools/make-msix.ps1 reads this and stamps it into the
-          MSIX, the generated .appinstaller (root + MainPackage Version), and the
-          default release tag (v<version>).
+          Kept in sync for completeness (the MSIX/.appinstaller pipeline of the
+          upstream project was removed in hyprv-hardened).
       * src/app/hyprv.rc, src/rdphost/hyprv-rdphost.rc
           FILEVERSION / PRODUCTVERSION (the X,Y,Z,W comma form) plus the FileVersion /
           ProductVersion strings (the X.Y.Z.W form) shown in Explorer > Properties >
@@ -19,10 +18,10 @@
     Not touched: the app.manifest assemblyIdentity version is an internal side-by-side
     identity, not a user-facing/product version, so it's intentionally left alone.
 
-    Release flow:
-      pwsh tools/set-version.ps1 1.0.0.1
-      pwsh tools/make-msix.ps1
-      gh release create v1.0.0.1 dist\hyprv.msix dist\Microsoft.WindowsAppRuntime.2.msix dist\hyprv.appinstaller --repo jxy-s/hyprv --generate-notes
+    Release flow (hyprv-hardened):
+      pwsh tools/set-version.ps1 1.0.1.0
+      git commit -am "Version 1.0.1.0" ; git tag v1.0.1-hardened ; git push --follow-tags
+      (GitHub Actions builds the zip and publishes the release.)
 
 .EXAMPLE
     pwsh tools/set-version.ps1 1.0.0.1
@@ -77,4 +76,4 @@ foreach ($f in $files) {
         Write-Host "  same     $($f.File)" -ForegroundColor DarkGray
     }
 }
-Write-Host "Done. Next: pwsh tools/make-msix.ps1  then  gh release create v$dots ..." -ForegroundColor Cyan
+Write-Host "Done. Next: commit, tag (vX.Y.Z-hardened) and push --follow-tags." -ForegroundColor Cyan

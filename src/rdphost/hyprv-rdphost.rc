@@ -8,8 +8,8 @@
 // (0x40004 = VOS_NT_WINDOWS32, 0x1 = VFT_APP); keep versions in sync with the MSIX
 // package version (src/package/Package.appxmanifest).
 1 VERSIONINFO
- FILEVERSION    1,0,0,1
- PRODUCTVERSION 1,0,0,1
+ FILEVERSION    1,0,1,0
+ PRODUCTVERSION 1,0,1,0
  FILEFLAGSMASK  0x3fL
  FILEFLAGS      0x0L
  FILEOS         0x40004L
@@ -20,14 +20,14 @@ BEGIN
     BEGIN
         BLOCK "040904b0"
         BEGIN
-            VALUE "CompanyName",      "jxy-s"
+            VALUE "CompanyName",      "kelors (hardened fork of jxy-s/hyprv)"
             VALUE "FileDescription",  "hyprv RDP host"
-            VALUE "FileVersion",      "1.0.0.1"
+            VALUE "FileVersion",      "1.0.1.0"
             VALUE "InternalName",     "hyprv-rdphost"
-            VALUE "LegalCopyright",   "Copyright (C) 2026 jxy-s"
+            VALUE "LegalCopyright",   "Copyright (C) 2026 jxy-s; modifications (C) 2026 kelors"
             VALUE "OriginalFilename", "hyprv-rdphost.exe"
-            VALUE "ProductName",      "hyprv"
-            VALUE "ProductVersion",   "1.0.0.1"
+            VALUE "ProductName",      "hyprv-hardened"
+            VALUE "ProductVersion",   "1.0.1.0"
         END
     END
     BLOCK "VarFileInfo"

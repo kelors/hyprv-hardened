@@ -2,68 +2,120 @@
 
 <img src="src/resources/hyprv.png" alt="hyprv" width="128" height="128" />
 
-# hyprv
+# hyprv-hardened
 
-**A modern Hyper-V Manager &amp; Remote Desktop client for Windows.**
+**A security- and reliability-hardened fork of [hyprv](https://github.com/jxy-s/hyprv),
+a modern tabbed Hyper-V Manager &amp; Remote Desktop client for Windows.**
 
+[![Download](https://img.shields.io/badge/Download-hyprv--hardened%20(x64)-0078D6?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/kelors/hyprv-hardened/releases/latest/download/hyprv-hardened-x64.zip)
+[![Build](https://img.shields.io/github/actions/workflow/status/kelors/hyprv-hardened/build.yml?branch=main&style=for-the-badge&label=build)](https://github.com/kelors/hyprv-hardened/actions/workflows/build.yml)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg?style=for-the-badge)](LICENSE)
-[![Download hyprv](https://img.shields.io/badge/Download-hyprv-0078D6?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/jxy-s/hyprv/releases/latest/download/hyprv.appinstaller)
-[![Built with Claude](https://img.shields.io/badge/built%20with-Claude-D97757?style=for-the-badge)](https://claude.com/product/claude-code)
+
+[Français](#français) · [English](#english)
 
 </div>
 
-> **Vibe-coded — read this before you trust it**
->
-> hyprv is **~100% AI-generated.** It was designed and written end-to-end by
-> [Claude](https://claude.com/claude-code) through conversational prompting — **no human has
-> reviewed the majority of the source code.** It works well for the author's daily Hyper-V use,
-> but treat it accordingly.
->
-> Use at your own risk. (See the [MIT license](LICENSE) — it ships "AS IS".)
+---
 
-## What it is
+## Français
 
-hyprv is a from-scratch alternative to the built-in **Hyper-V Manager**, focused on the thing that
-tool does worst: actually *using* your VMs. Every virtual machine — and every remote machine —
-opens as a **tab with a real, full-featured RDP session**: enhanced-mode graphics, clipboard,
-dynamic resize, per-monitor DPI scaling. Around that sits a clean, fast, keyboard-friendly UI for
-managing VM state and hardware.
+### C'est quoi ?
 
-## Features
+**hyprv** (par [John Shaw / jxy-s](https://github.com/jxy-s/hyprv)) remplace le Gestionnaire
+Hyper-V : chaque VM s'ouvre dans un **onglet avec une vraie session RDP** (mode étendu,
+presse-papiers, redimensionnement, DPI), avec un éditeur de matériel, les points de contrôle,
+le détachement d'onglets en fenêtres, etc.
 
-- **Tabbed VM consoles** — each VM opens in its own tab with a full RDP session (basic *and*
-  enhanced mode), clipboard and Ctrl+Alt+Del support, and automatic DPI scaling that matches the host.
-- **Remote Desktop hosts** — connect to *any* RDP machine, not just VMs, in the same tabbed UI.
-  Credentials are prompt-every-time; **nothing is ever stored or sent by hyprv.**
-- **Tear-away tabs &amp; multi-window** — drag a VM out into its own window, or drop it back onto another.
-- **Full VM management** — a new-VM wizard, a hardware editor (CPU, memory, disks, network, COM,
-  security/vTPM, boot order…), start / stop / save / checkpoint — all from a compact UI.
-- **Light / dark / black themes** with Mica and Acrylic backdrops.
+**hyprv-hardened** est un fork de hyprv qui corrige les failles de sécurité, les blocages et
+les bugs trouvés lors d'une relecture complète du code. Le détail est dans le
+[CHANGELOG](CHANGELOG.md). En résumé :
 
-## Requirements
+- **Sécurité :** vérification de l'identité des serveurs RDP distants, confirmations qui ne
+  sont plus contournées, disques partagés jamais supprimés, canal IPC verrouillé.
+- **Windows en français (ou toute langue non anglaise) :** les VM n'apparaissent plus toutes
+  « Not running ».
+- **Fiabilité :** les échecs d'opérations Hyper-V sont signalés, plus de gel ni de plantage
+  dans les cas identifiés, la fenêtre de paramètres ne rejoue plus des modifications.
+- **Distribution :** un simple zip à décompresser, sans installation et sans mise à jour
+  automatique.
 
-- **Windows 11** — x64 or ARM64.
-- **Hyper-V enabled** for VM features. (Remote Desktop hosts work without it.)
-- A few operations — e.g. offline physical-disk pass-through — require running **elevated**.
+### Télécharger et lancer
 
-## Usage
+1. Télécharge **[hyprv-hardened-x64.zip](https://github.com/kelors/hyprv-hardened/releases/latest/download/hyprv-hardened-x64.zip)**
+   (ou choisis une version sur la page [Releases](https://github.com/kelors/hyprv-hardened/releases)).
+2. *(Recommandé)* Vérifie l'empreinte avec le fichier `SHA256SUMS.txt` de la release :
+   `Get-FileHash .\hyprv-hardened-x64.zip`
+3. Clic droit sur le zip → **Propriétés** → coche **Débloquer** → OK, puis décompresse-le.
+4. Lance `hyprv.exe` et accepte la demande de droits administrateur (UAC).
 
-- Launch **hyprv**. The **welcome page** lists your Hyper-V VMs and any saved Remote Desktop hosts.
-- **Click a VM** to open it as a tab and connect. Use the left **rail** or right-click a VM for
-  state changes (start/stop/save/checkpoint) and to open its **Settings** editor.
-- **Add a Remote Desktop host** from the welcome page to connect to a non-VM machine.
-- **Drag a tab** out of the strip to pop it into its own window.
+### À savoir avant de l'utiliser
 
-## License
+- **Code en grande partie généré par IA.** Le projet d'origine est, selon son auteur,
+  « ~100 % généré par IA » et en majorité non relu. Ce fork a été relu en entier et corrigé,
+  également avec l'aide d'une IA (Claude). Il a été compilé et testé au démarrage, mais pas
+  testé de façon exhaustive. **Teste-le d'abord sur des VM sans importance.**
+- **Non signé :** Windows SmartScreen peut afficher « Windows a protégé votre ordinateur » ou
+  « Éditeur inconnu ». Vérifie l'empreinte SHA-256 avant de l'exécuter.
+- **Droits administrateur :** hyprv demande l'UAC à chaque lancement, car l'API Hyper-V
+  (WMI) ne répond qu'aux administrateurs et aux membres de « Administrateurs Hyper-V ».
+- **Prérequis :** Windows 11 x64 (comme le projet d'origine), Hyper-V activé pour les VM (les hôtes
+  Bureau à distance fonctionnent sans).
+- Fourni « TEL QUEL », sans garantie (licence MIT).
 
-Licensed under the **[MIT License](LICENSE)**. Copyright © 2026 jxy-s.
+---
 
-## Acknowledgements
+## English
 
-Built with [Claude Code](https://claude.com/claude-code). Successor to
-[VMPlex](https://github.com/0xf005ba11/vmplex-ws).
+### What is it?
 
-## Trademarks
+**hyprv** (by [John Shaw / jxy-s](https://github.com/jxy-s/hyprv)) is an alternative to Hyper-V
+Manager: every VM opens as a **tab with a real RDP session** (enhanced mode, clipboard, dynamic
+resize, DPI), with a hardware editor, checkpoints, tear-away tabs and more.
 
-Hyper-V is a registered trademark of Microsoft Corporation in the United States and/or other
-countries. hyprv is an independent, unaffiliated project and is not endorsed by Microsoft.
+**hyprv-hardened** is a fork of hyprv that fixes the security flaws, hangs and bugs found
+during a full review of the code. See the [CHANGELOG](CHANGELOG.md) for details. In short:
+
+- **Security:** remote RDP server identity verification, confirmations that can no longer be
+  bypassed, shared disks never deleted, locked-down IPC channel.
+- **Non-English Windows:** VMs no longer all show "Not running".
+- **Reliability:** failed Hyper-V operations are reported, no more freezes or crashes in the
+  identified cases, the settings dialog no longer replays changes.
+- **Distribution:** a plain zip, no installer, no auto-update.
+
+### Download and run
+
+1. Download **[hyprv-hardened-x64.zip](https://github.com/kelors/hyprv-hardened/releases/latest/download/hyprv-hardened-x64.zip)**
+   (or pick a version on the [Releases](https://github.com/kelors/hyprv-hardened/releases) page).
+2. *(Recommended)* Check its hash against the release's `SHA256SUMS.txt`:
+   `Get-FileHash .\hyprv-hardened-x64.zip`
+3. Right-click the zip → **Properties** → tick **Unblock** → OK, then extract it.
+4. Run `hyprv.exe` and accept the administrator (UAC) prompt.
+
+### Before you use it
+
+- **Largely AI-generated code.** The upstream author describes hyprv as "~100% AI-generated"
+  and mostly unreviewed. This fork was fully reviewed and fixed, also with the help of an AI
+  (Claude). It builds and passes a startup test, but it has not been exhaustively tested.
+  **Try it on unimportant VMs first.**
+- **Unsigned:** Windows SmartScreen may warn ("Windows protected your PC" / "Unknown
+  publisher"). Check the SHA-256 hash before running it.
+- **Administrator rights:** hyprv asks for UAC at every launch, because Hyper-V's WMI API only
+  answers administrators and members of "Hyper-V Administrators".
+- **Requirements:** Windows 11 x64 (same as upstream), Hyper-V enabled for VMs (Remote Desktop
+  hosts work without it).
+- Provided "AS IS", without warranty (MIT license).
+
+### Building
+
+GitHub Actions builds every push ([workflow](.github/workflows/build.yml)): Visual Studio 2026,
+`msbuild hyprv.slnx -p:Configuration=Release -p:Platform=x64 -p:WindowsPackageType=None
+-p:WindowsAppSDKSelfContained=true`. Pushing a `v*` tag publishes a release.
+
+---
+
+## Credits &amp; license
+
+- Original project: **[hyprv](https://github.com/jxy-s/hyprv)** by John Shaw (jxy-s), MIT.
+- Hardening fork: **kelors**.
+
+Licensed under the **[MIT License](LICENSE)**. Copyright © 2026 jxy-s; modifications © 2026 kelors.

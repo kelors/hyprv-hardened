@@ -127,6 +127,9 @@
     </ClCompile>
     <Link>
       <AdditionalDependencies>gdi32.lib;user32.lib;comctl32.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <!-- Unpackaged build: Hyper-V's WMI namespace only answers administrators
+           (or "Hyper-V Administrators"), so ask for elevation (UAC) at launch. -->
+      <UACExecutionLevel Condition="'$(WindowsPackageType)'=='None'">RequireAdministrator</UACExecutionLevel>
     </Link>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)'=='Debug'">

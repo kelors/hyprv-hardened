@@ -129,6 +129,27 @@ namespace hyprv::app::ui
         std::wstring exe  = s.EffectiveDebuggerExe(vmGuid);
         std::wstring args = s.VmDebuggerArgs(vmGuid);
         if (exe.empty() || args.empty()) return 0;   // nothing to launch
+        // Hardening: the command line comes from settings.json, which any
+        // NON-elevated process of this user can rewrite. When hyprv runs
+        // elevated, launching it would let such a process run code as admin
+        // (UAC bypass), so refuse in that case.
+        {
+            HANDLE tok = nullptr;
+            TOKEN_ELEVATION el{};
+            DWORD len = 0;
+            bool elevated = false;
+            if (OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &tok))
+            {
+                if (GetTokenInformation(tok, TokenElevation, &el, sizeof(el), &len))
+                    elevated = el.TokenIsElevated != 0;
+                CloseHandle(tok);
+            }
+            if (elevated)
+            {
+                HyprvAppLog(L"[dbg] refused: hyprv is elevated and the debugger command comes from settings.json");
+                return ERROR_ACCESS_DENIED;
+            }
+        }
         std::wstring cmdline = L"\"" + exe + L"\" " + args;
         HyprvAppLog(L"[dbg] launch: %s", cmdline.c_str());
         auto attempt = [](std::wstring cmd, DWORD flags) -> DWORD {

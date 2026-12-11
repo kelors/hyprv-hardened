@@ -32,6 +32,93 @@ jobs:
           cmd /c "`"$vs\VC\Auxiliary\Build\vcvars64.bat`" >nul && cl /nologo /std:c++20 /EHsc /W4 /I src\shared tests\pure_tests.cpp /Fe:pure_tests.exe && pure_tests.exe"
           if ($LASTEXITCODE -ne 0) { throw "unit tests failed" }
 
+      - name: Clone script tests (real Hyper-V on the runner)
+        shell: pwsh
+        run: |
+          if (-not (Get-Command Get-VM -ErrorAction SilentlyContinue)) { Write-Host "::warning::no Hyper-V on this runner - clone tests skipped"; exit 0 }
+          $script = Get-Content -Raw src\resources\clone-vm.ps1
+          if ($script -match '[^\x00-\x7F]') { throw "clone-vm.ps1 must stay ASCII-only" }
+          # Same launch as the app: tiny encoded bootstrap, real script on stdin.
+          $boot = '[Console]::OutputEncoding=[Text.Encoding]::UTF8; $s=[Console]::In.ReadToEnd(); & ([scriptblock]::Create($s))'
+          $enc = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($boot))
+          function Clone($opts) {
+            $env:HYPRV_CLONE = ($opts | ConvertTo-Json -Compress)
+            $out = $script | & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand $enc
+            $out | ForEach-Object { Write-Host "    $_" }
+            $ok = $out | Where-Object { $_ -like '@@OK *' } | Select-Object -First 1
+            $err = $out | Where-Object { $_ -like '@@ERROR *' } | Select-Object -First 1
+            return @{ ok = $ok; err = $err; id = if ($ok) { $ok.Substring(5).Trim() } else { $null } }
+          }
+          function Check($cond, $what) { if (-not $cond) { throw "FAILED: $what" } else { Write-Host "  ok: $what" } }
+
+          $root = "$env:RUNNER_TEMP\clone-tests"; New-Item -ItemType Directory -Force $root | Out-Null
+          $vhd = "$root\src.vhdx"; New-VHD -Path $vhd -SizeBytes 1GB -Dynamic | Out-Null
+          $src = New-VM -Name "clone-src" -Generation 2 -MemoryStartupBytes 512MB -VHDPath $vhd -Path $root
+          Set-VMProcessor -VM $src -Count 2
+          Add-VMDvdDrive -VM $src
+          Set-VMNetworkAdapter -VMName "clone-src" -StaticMacAddress "00155DAA0001"
+          Checkpoint-VM -VM $src -SnapshotName "snap1"
+          $snap = Get-VMSnapshot -VM $src | Select-Object -First 1
+          Start-VM -VM $src
+          $srcMac = (Get-VMNetworkAdapter -VMName "clone-src").MacAddress
+
+          Write-Host "T1 full clone of the running source, current state, new MACs, start"
+          $r = Clone @{ sourceId = "$($src.Id)"; name = "c-full"; linked = $false; includeSnapshots = $false; newMacs = $true; destination = ""; start = $true }
+          Check $r.ok "T1 succeeded ($($r.err))"
+          $c = Get-VM -Id $r.id
+          Check ($c.Id -ne $src.Id) "T1 new VM id"
+          Check (@(Get-VMSnapshot -VM $c).Count -eq 0) "T1 no checkpoints"
+          Check ($c.ProcessorCount -eq 2) "T1 2 vCPUs"
+          Check ((Get-VMHardDiskDrive -VM $c).Path -notlike "$root*") "T1 disk copied out of the source folder"
+          Start-Sleep -Seconds 3
+          $m = (Get-VMNetworkAdapter -VM $c).MacAddress
+          Check ($c.State -eq 'Running') "T1 clone started"
+          Check ($m -ne $srcMac -and $m -ne '000000000000') "T1 new MAC ($m vs $srcMac)"
+          Check (-not (Test-Path ((Split-Path (Get-VMHardDiskDrive -VM $c).Path) + '\_export'))) "T1 temporary export removed"
+
+          Write-Host "T2 full clone with checkpoints, keep MACs, custom folder"
+          $r = Clone @{ sourceId = "$($src.Id)"; name = "c-snaps"; linked = $false; includeSnapshots = $true; newMacs = $false; destination = "$root\dest"; start = $false }
+          Check $r.ok "T2 succeeded ($($r.err))"
+          $c = Get-VM -Id $r.id
+          Check (@(Get-VMSnapshot -VM $c).Count -eq 1) "T2 checkpoint kept"
+          Check ((Get-VMHardDiskDrive -VM $c).Path -like "$root\dest\c-snaps\*") "T2 disks in the chosen folder"
+          Check ((Get-VMNetworkAdapter -VM $c).MacAddress -eq '00155DAA0001') "T2 static MAC kept"
+
+          Write-Host "T3 full clone of a checkpoint"
+          $r = Clone @{ sourceId = "$($src.Id)"; snapshotId = "$($snap.Id)"; name = "c-fromsnap"; linked = $false; includeSnapshots = $false; newMacs = $true; destination = ""; start = $false }
+          Check $r.ok "T3 succeeded ($($r.err))"
+          Check (@(Get-VMSnapshot -VMName "c-fromsnap").Count -eq 0) "T3 no checkpoints"
+
+          Write-Host "T4 linked clone of a checkpoint"
+          $r = Clone @{ sourceId = "$($src.Id)"; snapshotId = "$($snap.Id)"; name = "c-linked"; linked = $true; includeSnapshots = $false; newMacs = $true; destination = ""; start = $true }
+          Check $r.ok "T4 succeeded ($($r.err))"
+          $c = Get-VM -Id $r.id
+          $d = Get-VHD -Path (Get-VMHardDiskDrive -VM $c).Path
+          Check ($d.VhdType -eq 'Differencing') "T4 differencing disk"
+          Check ($d.ParentPath -eq ($snap.HardDrives | Select-Object -First 1).Path) "T4 parent = checkpoint disk"
+          Check ($c.ProcessorCount -eq 2) "T4 2 vCPUs"
+          Check (@(Get-VMDvdDrive -VM $c).Count -eq 1) "T4 DVD drive copied"
+          Check ($c.State -eq 'Running') "T4 linked clone started"
+
+          Write-Host "T5 linked clone of the current state (creates a base checkpoint on the source)"
+          $before = @(Get-VMSnapshot -VM $src).Count
+          $r = Clone @{ sourceId = "$($src.Id)"; name = "c-linked2"; linked = $true; includeSnapshots = $false; newMacs = $true; destination = ""; start = $false }
+          Check $r.ok "T5 succeeded ($($r.err))"
+          Check (@(Get-VMSnapshot -VM $src).Count -eq ($before + 1)) "T5 base checkpoint created"
+          Check ((Get-VMSnapshot -VM $src | Where-Object Name -like 'Linked clone base - c-linked2')) "T5 base checkpoint named"
+
+          Write-Host "T6 errors"
+          $r = Clone @{ sourceId = "$($src.Id)"; name = "c-full"; linked = $false; includeSnapshots = $false; newMacs = $true; destination = ""; start = $false }
+          Check ($r.err -like '*NAME_EXISTS*') "T6 duplicate name refused"
+          $r = Clone @{ sourceId = "$($src.Id)"; snapshotId = "00000000-0000-0000-0000-000000000001"; name = "c-x"; linked = $false; includeSnapshots = $false; newMacs = $true; destination = ""; start = $false }
+          Check ($r.err -like '*SNAPSHOT_NOT_FOUND*') "T6 unknown checkpoint refused"
+          Check (-not (Get-VM -Name "c-x" -ErrorAction SilentlyContinue)) "T6 nothing left behind"
+          Check ((Get-VM -Id $src.Id).State -eq 'Running') "source VM still running and untouched"
+
+          Get-VM | Stop-VM -TurnOff -Force -ErrorAction SilentlyContinue
+          Get-VM | Remove-VM -Force
+          Write-Host "Clone script tests - OK"
+
       - name: Restore NuGet packages
         run: msbuild hyprv.slnx -t:restore -p:RestorePackagesConfig=true -p:Configuration=Release -p:Platform=x64
 

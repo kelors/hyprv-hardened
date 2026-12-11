@@ -202,6 +202,13 @@ jobs:
             $nameCond = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::NameProperty, "Windows 11 (example)")
             $hits = $win.FindAll([System.Windows.Automation.TreeScope]::Descendants, $nameCond)
             Write-Host "elements named like the VM: $($hits.Count)"
+            # Click an empty area of the home page first: it takes keyboard focus
+            # away from the search box (no blinking caret in the picture).
+            $wr = New-Object W32b+RECT
+            [W32b]::DwmGetWindowAttribute($h, 9, [ref]$wr, 16) | Out-Null
+            [W32b]::SetCursorPos([int](($wr.L + $wr.R) / 2), [int]($wr.B - 120)) | Out-Null
+            [W32b]::mouse_event(0x0002, 0, 0, 0, 0); [W32b]::mouse_event(0x0004, 0, 0, 0, 0)
+            Start-Sleep -Seconds 1
             if ($hits.Count -gt 0) {
               $last = $hits[$hits.Count - 1]                  # the home-page row (rail item comes first)
               $rc = $last.Current.BoundingRectangle

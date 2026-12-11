@@ -11,6 +11,7 @@
 #include <microsoft.ui.xaml.window.h>   // IWindowNative
 #include <objbase.h>
 #include <combaseapi.h>
+#include <thread>
 
 #include <winrt/Microsoft.UI.Windowing.h>
 #include <winrt/Microsoft.UI.h>                  // WindowId
@@ -357,6 +358,7 @@ namespace winrt::hyprv_app::implementation
 
     void VmTabPage::DoReconnect()
     {
+        if (m_closed) return;   // hardening: tab closed while the timer was pending
         // Only reconnect a Running VM. If it left Running while the timer was
         // pending (it was actually shutting down, not rebooting), just let
         // UpdatePlaceholderAndClient surface the right placeholder.
@@ -796,12 +798,24 @@ namespace winrt::hyprv_app::implementation
         // even if TabView's internal item cache retains this page projection
         // past RemoveAt. Stop() handles the graceful Shutdown IPC + 2s wait +
         // TerminateProcess fallback; resetting the unique_ptr releases handles.
+        // Hardening: mark closed + cancel any pending reconnect so nothing
+        // respawns an rdphost child for a closed tab.
+        m_closed = true;
+        ++m_clientGen;                      // ignore callbacks still in flight
+        if (m_reconnectTimer) m_reconnectTimer.Stop();
         if (m_client)
         {
             HyprvAppLog(L"[tab] ShutdownClient vm=%s — stopping rdphost child",
                 m_vmGuid.c_str());
-            m_client->Stop();
-            m_client.reset();
+            // Hardening: Stop() waits up to 2 s for the child to exit; doing
+            // that on the UI thread froze the window for N x 2 s when closing
+            // a window with N tabs. Hide now, finish stopping in the
+            // background (the child is also in a kill-on-close job object).
+            m_client->Hide();
+            std::thread([c = std::move(m_client)]() mutable {
+                c->Stop();
+                c.reset();
+            }).detach();
         }
     }
 
@@ -978,6 +992,14 @@ namespace winrt::hyprv_app::implementation
                 m_vmGuid.c_str());
             return;
         }
+        if (m_closed)
+        {
+            // Hardening: the tab was closed; never spawn a new rdphost child
+            // (a pending reconnect used to respawn one that held the VM
+            // console until the app exited).
+            Log(L"[tab] StartConnection vm=%s — tab closed, skip", m_vmGuid.c_str());
+            return;
+        }
         Log(L"[tab] StartConnection vm=%s", m_vmGuid.c_str());
         // HWND was set by MainWindow via SetWindowHwnd before this page was
         // added to the visual tree. No subclassing needed here — MainWindow
@@ -1011,17 +1033,22 @@ namespace winrt::hyprv_app::implementation
 
         auto queue   = m_uiQueue;
         auto weakSelf = get_weak();
+        // Hardening: callbacks queued by a PREVIOUS rdphost client (torn down
+        // for a reconnect) used to run against the new one (flipping
+        // m_connected, scheduling reconnects that killed the fresh session).
+        // Each client gets a generation; stale callbacks are ignored.
+        const uint64_t gen = ++m_clientGen;
 
-        m_client->OnConnecting = [queue, weakSelf]
+        m_client->OnConnecting = [queue, weakSelf, gen]
         {
             HyprvAppLog(L"[cb] OnConnecting (rx thread); enqueueing");
-            bool ok = queue.TryEnqueue([weakSelf] {
+            bool ok = queue.TryEnqueue([weakSelf, gen] {
                 HyprvAppLog(L"[ui] Connecting marshaled");
-                if (auto self = weakSelf.get()) self->SetStatus(L"Connecting...");
+                if (auto self = weakSelf.get(); self && self->m_clientGen == gen) self->SetStatus(L"Connecting...");
             });
             HyprvAppLog(L"[cb] OnConnecting TryEnqueue=%d", ok ? 1 : 0);
         };
-        m_client->OnConnected = [queue, weakSelf](hyprv::app::ConnectedInfo const& c)
+        m_client->OnConnected = [queue, weakSelf, gen](hyprv::app::ConnectedInfo const& c)
         {
             HyprvAppLog(L"[cb] OnConnected (rx thread) enhanced=%d %ux%u",
                 c.enhanced ? 1 : 0, c.desktopWidth, c.desktopHeight);
@@ -1029,9 +1056,9 @@ namespace winrt::hyprv_app::implementation
                 L"Connected — enhanced={}, desktop={}x{}",
                 c.enhanced ? 1 : 0, c.desktopWidth, c.desktopHeight) };
             const bool enhanced = c.enhanced;
-            bool ok = queue.TryEnqueue([weakSelf, text, enhanced] {
+            bool ok = queue.TryEnqueue([weakSelf, gen, text, enhanced] {
                 HyprvAppLog(L"[ui] Connected marshaled, applying status + AttachInput");
-                if (auto self = weakSelf.get())
+                if (auto self = weakSelf.get(); self && self->m_clientGen == gen)
                 {
                     self->SetStatus(text);
                     // Flip the connection gate BEFORE deciding whether to
@@ -1096,11 +1123,11 @@ namespace winrt::hyprv_app::implementation
             });
             HyprvAppLog(L"[cb] OnConnected TryEnqueue=%d", ok ? 1 : 0);
         };
-        m_client->OnDesktopResized = [queue, weakSelf](uint32_t w, uint32_t h)
+        m_client->OnDesktopResized = [queue, weakSelf, gen](uint32_t w, uint32_t h)
         {
             HyprvAppLog(L"[cb] OnDesktopResized %ux%u (rx thread)", w, h);
-            queue.TryEnqueue([weakSelf, w, h] {
-                if (auto self = weakSelf.get())
+            queue.TryEnqueue([weakSelf, gen, w, h] {
+                if (auto self = weakSelf.get(); self && self->m_clientGen == gen)
                 {
                     // Pin the popup to whatever mstscax says it's rendering —
                     // for both enhanced (pre-login credential UI, post-login
@@ -1139,11 +1166,11 @@ namespace winrt::hyprv_app::implementation
                 }
             });
         };
-        m_client->OnEnhancedReady = [queue, weakSelf](bool r)
+        m_client->OnEnhancedReady = [queue, weakSelf, gen](bool r)
         {
             auto text = winrt::hstring{ std::format(L"EnhancedReady={}", r ? 1 : 0) };
-            queue.TryEnqueue([weakSelf, text, r] {
-                if (auto self = weakSelf.get())
+            queue.TryEnqueue([weakSelf, gen, text, r] {
+                if (auto self = weakSelf.get(); self && self->m_clientGen == gen)
                 {
                     self->SetStatus(text);
                     if (r)
@@ -1174,15 +1201,15 @@ namespace winrt::hyprv_app::implementation
                 }
             });
         };
-        m_client->OnDisconnected = [queue, weakSelf](hyprv::app::DisconnectedInfo const& d)
+        m_client->OnDisconnected = [queue, weakSelf, gen](hyprv::app::DisconnectedInfo const& d)
         {
             const bool         fatal = d.fatal;
             const std::wstring desc  = d.description;
             auto text = winrt::hstring{ std::format(
                 L"Disconnected — disc={}, ext={}, fatal={}",
                 d.discReason, d.extendedReason, fatal ? 1 : 0) };
-            queue.TryEnqueue([weakSelf, text, fatal, desc] {
-                if (auto self = weakSelf.get())
+            queue.TryEnqueue([weakSelf, gen, text, fatal, desc] {
+                if (auto self = weakSelf.get(); self && self->m_clientGen == gen)
                 {
                     // Whether THIS attempt ever reached a live session, captured
                     // before we clear the gate. It distinguishes a connect
@@ -1296,11 +1323,11 @@ namespace winrt::hyprv_app::implementation
                 }
             });
         };
-        m_client->OnError = [queue, weakSelf](uint32_t code)
+        m_client->OnError = [queue, weakSelf, gen](uint32_t code)
         {
-            queue.TryEnqueue([weakSelf, code] {
+            queue.TryEnqueue([weakSelf, gen, code] {
                 auto self = weakSelf.get();
-                if (!self) return;
+                if (!self || self->m_clientGen != gen) return;   // stale client (hardening)
                 // Infrastructural failures from the rdphost child: the mstscax
                 // Connect() HRESULT failed, a wire/protocol error, or a basic
                 // session refused by a shielded VM. These are terminal for the
@@ -1328,11 +1355,11 @@ namespace winrt::hyprv_app::implementation
                 self->ShowConnectError(msg);
             });
         };
-        m_client->OnChildExited = [queue, weakSelf](DWORD code)
+        m_client->OnChildExited = [queue, weakSelf, gen](DWORD code)
         {
             auto text = winrt::hstring{ std::format(L"rdphost exited (0x{:x})", code) };
-            queue.TryEnqueue([weakSelf, text] {
-                if (auto self = weakSelf.get()) self->SetStatus(text);
+            queue.TryEnqueue([weakSelf, gen, text] {
+                if (auto self = weakSelf.get(); self && self->m_clientGen == gen) self->SetStatus(text);
             });
         };
 

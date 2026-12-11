@@ -342,6 +342,7 @@ namespace winrt::hyprv_app::implementation
             int          slot = -1;
         };
         std::vector<PendingPhysAttach>             m_pendingPhysAttaches;
+        bool HasUnsavedStorageEdits();
 
         // Storage controllers + device placement. m_controllers is the VM's
         // SCSI/IDE controllers (re-read fresh by RebuildStorageCards on load +

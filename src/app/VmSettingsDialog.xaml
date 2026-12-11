@@ -699,6 +699,9 @@
                                             <TextBlock Text="Attach physical disk (pass-through)"
                                                        FontSize="13" FontWeight="SemiBold"
                                                        TextWrapping="Wrap" />
+                                            <TextBlock Text="Warning: the VM gets raw, exclusive access to the whole disk. Anything already on it can be overwritten by the VM. Only use a disk whose content you don't need, and back it up first."
+                                                       FontSize="12" TextWrapping="Wrap" MaxWidth="320"
+                                                       Foreground="{ThemeResource SystemFillColorCautionBrush}" />
                                             <TextBlock x:Name="physNoDisksText"
                                                        Text="No offline physical disks are available."
                                                        FontSize="12" TextWrapping="Wrap"

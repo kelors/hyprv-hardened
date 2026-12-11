@@ -160,6 +160,10 @@ namespace winrt::hyprv_app::implementation
         // surface an empty popup over a non-running / disconnected session
         // (which is the underlying cause of the white-screen-on-tab-back bug).
         bool                                          m_connected  = false;
+        // Hardening: generation of the current rdphost client (stale callbacks
+        // from a torn-down client are ignored) + "tab closed" latch.
+        uint64_t                                      m_clientGen  = 0;
+        bool                                          m_closed     = false;
         // Tracks MainWindow's last Show/HidePopup intent. True when this tab
         // is the active one. Gates async callbacks (OnConnected etc) from
         // surfacing the popup when the user has navigated away mid-connect —

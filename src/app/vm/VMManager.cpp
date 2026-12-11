@@ -3827,12 +3827,42 @@ namespace hyprv::app::vm
         if (!m_scope) return result;
         try
         {
+            // Hardening: collect host disks already passed through to ANY VM
+            // (or checkpoint) so the same physical disk is never offered
+            // twice: two VMs writing one raw disk corrupts it. Paths are
+            // compared on their relative part (after "namespace:"),
+            // case-insensitively, since __PATH vs RELPATH spellings differ.
+            auto relPart = [](std::wstring path) {
+                if (path.rfind(L"\\\\", 0) == 0)
+                {
+                    auto colon = path.find(L':');
+                    if (colon != std::wstring::npos) path = path.substr(colon + 1);
+                }
+                for (auto& ch : path) ch = static_cast<wchar_t>(towlower(ch));
+                return path;
+            };
+            std::vector<std::wstring> inUse;
+            try
+            {
+                for (auto& r : m_scope->Query(
+                        L"SELECT HostResource FROM Msvm_ResourceAllocationSettingData "
+                        L"WHERE ResourceSubType='Microsoft:Hyper-V:Physical Disk Drive'"))
+                    for (auto const& hr : r.GetStringArray(L"HostResource"))
+                        if (!hr.empty()) inUse.push_back(relPart(hr));
+            }
+            catch (hyprv::wmi::WmiException const& e)
+            {
+                HyprvAppLog(L"[vmm] GetAvailablePhysicalDisks: in-use query failed: %s", e.whatW.c_str());
+            }
+
             // Offline host disks expose a DriveNumber on their Msvm_DiskDrive;
             // online/VM-attached synthetic drives don't (DriveNumber is NULL).
             for (auto& dd : m_scope->Query(L"SELECT * FROM Msvm_DiskDrive"))
             {
                 auto num = dd.GetUInt32(L"DriveNumber");
                 if (!num) continue;                 // not an offline host disk
+                if (std::find(inUse.begin(), inUse.end(), relPart(dd.Path())) != inUse.end())
+                    continue;                       // already passed through to a VM
                 PhysicalDisk pd;
                 pd.devicePath  = dd.Path();
                 pd.driveNumber = *num;

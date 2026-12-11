@@ -1908,6 +1908,41 @@ namespace winrt::hyprv_app::implementation
         ApplyStateGating();
     }
 
+    // Hardening: Add/Remove SCSI controller is applied IMMEDIATELY (not on
+    // Save, not undone by Cancel) and rebuilds the storage cards, which used
+    // to silently discard any unsaved storage edits. Refuse while such edits
+    // exist.
+    bool VmSettingsDialog::HasUnsavedStorageEdits()
+    {
+        if (!m_pendingDvdAdds.empty() || !m_pendingAttachPaths.empty() ||
+            !m_pendingCreates.empty() || !m_pendingPhysAttaches.empty())
+            return true;
+        for (auto const& [ref, slots] : m_queuedSlots)
+            if (!slots.empty()) return true;
+        auto checked = [](Microsoft::UI::Xaml::Controls::CheckBox const& c) {
+            if (!c) return false;
+            auto v = c.IsChecked();
+            return v && v.Value();
+        };
+        auto boxVal = [](Microsoft::UI::Xaml::Controls::NumberBox const& b) -> uint64_t {
+            if (!b) return 0;
+            double v = b.Value();
+            return (std::isnan(v) || v < 0.0) ? 0 : static_cast<uint64_t>(v + 0.5);
+        };
+        for (auto const& r : m_dvdRows)
+        {
+            if (checked(r.removeCheck)) return true;
+            if (r.pathBox && std::wstring{ r.pathBox.Text() } != r.origMediaPath) return true;
+        }
+        for (auto const& r : m_hddRows)
+        {
+            if (checked(r.detachCheck)) return true;
+            if (r.iopsMinBox && boxVal(r.iopsMinBox) != r.origIopsMin) return true;
+            if (r.iopsMaxBox && boxVal(r.iopsMaxBox) != r.origIopsMax) return true;
+        }
+        return false;
+    }
+
     void VmSettingsDialog::UpdateControllerRemoveButtons()
     {
         const bool isOff = (m_vmState == hyprv::app::vm::VmState::Off);
@@ -1931,6 +1966,13 @@ namespace winrt::hyprv_app::implementation
         std::wstring vmGuid = m_vmGuid;
         if (vmGuid.empty() || ref.empty()) co_return;
         auto dq = DispatcherQueue();
+        if (HasUnsavedStorageEdits())
+        {
+            ShowError(L"Save or cancel your pending storage changes first: adding or removing a SCSI "
+                      L"controller is applied immediately (Cancel does not undo it) and reloads the "
+                      L"storage list.");
+            co_return;
+        }
 
         if (auto ov = savingOverlay())
             ov.Visibility(Microsoft::UI::Xaml::Visibility::Visible);
@@ -2089,6 +2131,14 @@ namespace winrt::hyprv_app::implementation
         if (auto combo = physDiskCombo())
         {
             combo.Items().Clear();
+            // Hardening: don't offer a disk that is already queued in this
+            // dialog (it could be queued twice before).
+            disks.erase(std::remove_if(disks.begin(), disks.end(),
+                [this](auto const& d) {
+                    for (auto const& q : m_pendingPhysAttaches)
+                        if (_wcsicmp(q.devicePath.c_str(), d.devicePath.c_str()) == 0) return true;
+                    return false;
+                }), disks.end());
             for (auto const& d : disks)
             {
                 Microsoft::UI::Xaml::Controls::ComboBoxItem item;
@@ -2148,7 +2198,8 @@ namespace winrt::hyprv_app::implementation
             Microsoft::UI::Xaml::Controls::StackPanel panel;
             panel.Spacing(2);
             Microsoft::UI::Xaml::Controls::TextBlock pathTb;
-            pathTb.Text(winrt::hstring{ L"Physical disk: " + label });
+            pathTb.Text(winrt::hstring{ L"Physical disk: " + label +
+                L"  \x2014 the VM will get raw, exclusive access to this whole disk" });
             pathTb.FontSize(12);
             pathTb.TextWrapping(Microsoft::UI::Xaml::TextWrapping::Wrap);
             panel.Children().Append(pathTb);
@@ -2393,6 +2444,13 @@ namespace winrt::hyprv_app::implementation
         std::wstring vmGuid = m_vmGuid;
         if (vmGuid.empty()) co_return;
         auto dq = DispatcherQueue();
+        if (HasUnsavedStorageEdits())
+        {
+            ShowError(L"Save or cancel your pending storage changes first: adding or removing a SCSI "
+                      L"controller is applied immediately (Cancel does not undo it) and reloads the "
+                      L"storage list.");
+            co_return;
+        }
 
         if (auto b = storageAddScsiButton()) b.IsEnabled(false);
         if (auto ov = savingOverlay())
@@ -3483,7 +3541,22 @@ namespace winrt::hyprv_app::implementation
 
         if (!errors.empty())
         {
-            ShowError(errors.front());
+            // Hardening: some changes may already be applied. Previously the
+            // dialog stayed open with its queues intact, so a second Save
+            // replayed the successful ones (duplicate NICs, re-detach of an
+            // already-detached disk that then always failed). Reload the
+            // whole dialog from the VM's real state so what's shown is what
+            // Hyper-V actually has, and list every failure.
+            if (auto fresh = vmm.GetByGuid(vmGuid))
+            {
+                m_vmState = fresh->state;
+                LoadFromVm(*fresh);
+                ApplyStateGating();
+            }
+            std::wstring msg = L"Some changes could not be applied (the others were saved; "
+                               L"this window now shows the VM's current settings):";
+            for (auto const& e : errors) msg += L"\n\x2022 " + e;
+            ShowError(msg);
             args.Cancel(true);
         }
         deferral.Complete();

@@ -558,7 +558,13 @@ namespace winrt::hyprv_app::implementation
         });
     }
 
-    MainWindow::~MainWindow() = default;
+    MainWindow::~MainWindow()
+    {
+        // Hardening: if this object dies while its HWND is still alive,
+        // unhook the subclass that holds a raw pointer to it.
+        if (m_windowHwnd && IsWindow(m_windowHwnd))
+            RemoveWindowSubclass(m_windowHwnd, &MainWindow::WindowSubclassProc, 1);
+    }
 
     void MainWindow::OnActivated(Microsoft::UI::Xaml::WindowActivatedEventArgs const&)
     {
@@ -1052,7 +1058,7 @@ namespace winrt::hyprv_app::implementation
     }
 
     LRESULT CALLBACK MainWindow::WindowSubclassProc(HWND hwnd, UINT msg,
-        WPARAM wParam, LPARAM lParam, UINT_PTR /*id*/, DWORD_PTR refData)
+        WPARAM wParam, LPARAM lParam, UINT_PTR id, DWORD_PTR refData)
     {
         // Owner-window position/size changes don't propagate to owned popups.
         // Refresh on WM_WINDOWPOSCHANGED (covers both moves and resizes) and
@@ -1089,10 +1095,18 @@ namespace winrt::hyprv_app::implementation
         }
         // Final flush on window close — capture geometry before the HWND
         // goes away, so the persisted state matches what the user saw.
-        else if (msg == WM_CLOSE || msg == WM_DESTROY)
+        else if (msg == WM_CLOSE)
         {
             auto* self = reinterpret_cast<MainWindow*>(refData);
             if (self) self->PersistGeometry();
+        }
+        else if (msg == WM_DESTROY)
+        {
+            // Hardening: the subclass stored a raw MainWindow* and was never
+            // removed. By WM_DESTROY a torn-off window's MainWindow may
+            // already be destroyed, so don't touch it (geometry was flushed
+            // on WM_CLOSE); just unhook so no later message reaches it.
+            RemoveWindowSubclass(hwnd, &MainWindow::WindowSubclassProc, id);
         }
         return DefSubclassProc(hwnd, msg, wParam, lParam);
     }

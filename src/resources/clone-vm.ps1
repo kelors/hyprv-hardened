@@ -196,11 +196,22 @@ try {
 
     if ($o.newMacs) {
         Progress 95 'MAC'
+        # Dynamic adapters: the import with a new id / the new adapter already
+        # gets a fresh address from Hyper-V. Static ones get a new address taken
+        # from this host's MAC pool (like VirtualBox's "generate new MACs").
+        $used = @(Get-VM | Get-VMNetworkAdapter | ForEach-Object { $_.MacAddress })
+        $lo = [Convert]::ToUInt64($vmHost.MacAddressMinimum, 16)
+        $hi = [Convert]::ToUInt64($vmHost.MacAddressMaximum, 16)
+        $rnd = New-Object System.Random
         foreach ($na in @(Get-VMNetworkAdapter -VM $clone)) {
-            # Static -> dynamic resets the stored address; Hyper-V picks a new
-            # one from the host's pool at the next start.
-            Set-VMNetworkAdapter -VMNetworkAdapter $na -StaticMacAddress '00155D000000'
-            Set-VMNetworkAdapter -VMNetworkAdapter $na -DynamicMacAddress
+            if ($na.DynamicMacAddressEnabled) { continue }
+            for ($try = 0; $try -lt 1000; $try++) {
+                $span = [double]($hi - $lo + 1)
+                $mac = '{0:X12}' -f ($lo + [UInt64]([Math]::Floor($rnd.NextDouble() * $span)))
+                if ($used -notcontains $mac) { break }
+            }
+            Set-VMNetworkAdapter -VMNetworkAdapter $na -StaticMacAddress $mac
+            $used += $mac
         }
     }
 

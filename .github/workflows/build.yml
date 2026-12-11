@@ -57,10 +57,13 @@ jobs:
           Set-VMProcessor -VM $src -Count 2
           Add-VMDvdDrive -VM $src
           Set-VMNetworkAdapter -VMName "clone-src" -StaticMacAddress "00155DAA0001"
+          Add-VMNetworkAdapter -VMName "clone-src" -Name "dyn"            # second adapter, dynamic MAC
           Checkpoint-VM -VM $src -SnapshotName "snap1"
           $snap = Get-VMSnapshot -VM $src | Select-Object -First 1
           Start-VM -VM $src
-          $srcMac = (Get-VMNetworkAdapter -VMName "clone-src").MacAddress
+          Start-Sleep -Seconds 3
+          $srcMacs = @(Get-VMNetworkAdapter -VMName "clone-src" | ForEach-Object { $_.MacAddress })
+          Write-Host "source MACs: $($srcMacs -join ', ')"
 
           Write-Host "T1 full clone of the running source, current state, new MACs, start"
           $r = Clone @{ sourceId = "$($src.Id)"; name = "c-full"; linked = $false; includeSnapshots = $false; newMacs = $true; destination = ""; start = $true }
@@ -71,9 +74,11 @@ jobs:
           Check ($c.ProcessorCount -eq 2) "T1 2 vCPUs"
           Check ((Get-VMHardDiskDrive -VM $c).Path -notlike "$root*") "T1 disk copied out of the source folder"
           Start-Sleep -Seconds 3
-          $m = (Get-VMNetworkAdapter -VM $c).MacAddress
+          $ms = @(Get-VMNetworkAdapter -VM $c | ForEach-Object { $_.MacAddress })
+          Write-Host "clone MACs: $($ms -join ', ')"
           Check ($c.State -eq 'Running') "T1 clone started"
-          Check ($m -ne $srcMac -and $m -ne '000000000000') "T1 new MAC ($m vs $srcMac)"
+          Check ($ms.Count -eq 2) "T1 both adapters cloned"
+          foreach ($m in $ms) { Check (($srcMacs -notcontains $m) -and $m -ne '000000000000') "T1 new MAC $m" }
           Check (-not (Test-Path ((Split-Path (Get-VMHardDiskDrive -VM $c).Path) + '\_export'))) "T1 temporary export removed"
 
           Write-Host "T2 full clone with checkpoints, keep MACs, custom folder"
@@ -82,7 +87,7 @@ jobs:
           $c = Get-VM -Id $r.id
           Check (@(Get-VMSnapshot -VM $c).Count -eq 1) "T2 checkpoint kept"
           Check ((Get-VMHardDiskDrive -VM $c).Path -like "$root\dest\c-snaps\*") "T2 disks in the chosen folder"
-          Check ((Get-VMNetworkAdapter -VM $c).MacAddress -eq '00155DAA0001') "T2 static MAC kept"
+          Check ((Get-VMNetworkAdapter -VM $c | Where-Object Name -ne 'dyn').MacAddress -eq '00155DAA0001') "T2 static MAC kept"
 
           Write-Host "T3 full clone of a checkpoint"
           $r = Clone @{ sourceId = "$($src.Id)"; snapshotId = "$($snap.Id)"; name = "c-fromsnap"; linked = $false; includeSnapshots = $false; newMacs = $true; destination = ""; start = $false }
@@ -99,6 +104,8 @@ jobs:
           Check ($c.ProcessorCount -eq 2) "T4 2 vCPUs"
           Check (@(Get-VMDvdDrive -VM $c).Count -eq 1) "T4 DVD drive copied"
           Check ($c.State -eq 'Running') "T4 linked clone started"
+          Start-Sleep -Seconds 3
+          foreach ($m in @(Get-VMNetworkAdapter -VM $c | ForEach-Object { $_.MacAddress })) { Check (($srcMacs -notcontains $m) -and $m -ne '000000000000') "T4 new MAC $m" }
 
           Write-Host "T5 linked clone of the current state (creates a base checkpoint on the source)"
           $before = @(Get-VMSnapshot -VM $src).Count

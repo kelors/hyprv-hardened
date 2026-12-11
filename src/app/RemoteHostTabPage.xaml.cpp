@@ -142,7 +142,7 @@ namespace winrt::hyprv_app::implementation
         if (m_client)
         {
             HyprvAppLog(L"[rh] ShutdownClient %s", m_address.c_str());
-            m_client->Stop();
+            m_client->Stop(300);   // hardening: tab closing — short grace period (was 2 s on the UI thread)
             m_client.reset();
         }
     }

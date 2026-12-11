@@ -2575,7 +2575,16 @@ namespace winrt::hyprv_app::implementation
         // The detached-spawn + exe/args resolution lives in the shared helper
         // (also used by the context-menu item).
         unsigned long err = hyprv::app::ui::LaunchVmDebugger(guid);
-        if (err != 0)
+        if (err == hyprv::app::ui::kDebuggerRefusedElevated)
+        {
+            hyprv::app::ui::ShowErrorDialog(get_weak(),
+                std::wstring{ L"Debugger launch disabled" },
+                std::wstring{ L"hyprv-hardened runs as administrator, and the debugger command "
+                    L"comes from settings.json, which any non-elevated program can modify. "
+                    L"Launching it from here would let such a program run code as "
+                    L"administrator, so this feature is disabled in this build." });
+        }
+        else if (err != 0)
         {
             auto& s = hyprv::app::settings::Settings::Instance();
             HyprvAppLog(L"[main] debugger launch failed err=%lu", err);

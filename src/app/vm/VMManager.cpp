@@ -1399,7 +1399,8 @@ namespace hyprv::app::vm
     // Defined further down (with the WMI helpers); WatchStateChangeJob above it
     // needs to wait on a job.
     static std::pair<bool, std::wstring> WaitForJob(
-        hyprv::wmi::WmiScope& scope, hyprv::wmi::WmiObject const& job);
+        hyprv::wmi::WmiScope& scope, hyprv::wmi::WmiObject const& job,
+        bool background = false);
 
     VMManager::SubToken VMManager::AddOnChanged(OnChangedFn cb)
     {
@@ -2567,11 +2568,27 @@ namespace hyprv::app::vm
     // brief block is tolerable. If we ever see jobs that take longer
     // we'll move this to a background dispatcher + async UI feedback.
     static std::pair<bool, std::wstring> WaitForJob(
-        hyprv::wmi::WmiScope& scope, hyprv::wmi::WmiObject const& job)
+        hyprv::wmi::WmiScope& scope, hyprv::wmi::WmiObject const& job,
+        bool background)
     {
         if (!job) return { true, {} };
         const std::wstring jobPath = job.Path();
         if (jobPath.empty()) return { true, {} };
+
+        // Hardening: jobs are now really awaited (WmiObject::GetObject resolves
+        // the Job reference). Most callers run on the UI thread (STA): never
+        // freeze it for long. After ~8 s on the UI thread, hand the job to a
+        // background watcher (own MTA scope) that reports a failure later via
+        // NotifyError, and return "accepted" like upstream did.
+        bool onSta = false;
+        {
+            APTTYPE at{}; APTTYPEQUALIFIER aq{};
+            if (SUCCEEDED(CoGetApartmentType(&at, &aq)))
+                onSta = (at == APTTYPE_STA || at == APTTYPE_MAINSTA);
+        }
+        const int maxIter = background ? 36000          // 1 h (background watcher)
+                          : onSta      ? 80             // 8 s on the UI thread
+                                       : 600;           // 60 s on worker threads
 
         // CIM JobState — terminal values:
         //   7  = Completed         (success)
@@ -2579,7 +2596,7 @@ namespace hyprv::app::vm
         //   9  = Killed
         //   10 = Exception         (job threw)
         //   11 = Service           (transient — keep polling)
-        for (int i = 0; i < 600; ++i)   // up to 60s @ 100ms
+        for (int i = 0; i < maxIter; ++i)   // 100 ms steps
         {
             auto fresh = scope.GetByPath(jobPath.c_str());
             if (!fresh) break;
@@ -2593,7 +2610,32 @@ namespace hyprv::app::vm
             }
             Sleep(100);
         }
-        return { false, L"The Hyper-V operation is still running after 60 seconds "
+        if (onSta && !background)
+        {
+            std::thread([jobPath]
+            {
+                HRESULT comHr = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+                try
+                {
+                    hyprv::wmi::WmiScope bgScope(L"root\\virtualization\\v2");
+                    auto bgJob = bgScope.GetByPath(jobPath.c_str());
+                    if (bgJob)
+                    {
+                        auto [ok, desc] = WaitForJob(bgScope, bgJob, true);
+                        if (!ok)
+                            VMManager::Instance().ReportBackgroundJobFailure(
+                                desc.empty() ? std::wstring(L"A Hyper-V operation failed after it was started.")
+                                             : desc);
+                    }
+                }
+                catch (...) {}
+                if (SUCCEEDED(comHr)) CoUninitialize();
+            }).detach();
+            HyprvAppLog(L"[vmm] WaitForJob: still running after 8 s, watching in background: %s",
+                jobPath.c_str());
+            return { true, {} };
+        }
+        return { false, L"The Hyper-V operation is still running "
                         L"(it may still complete — check the VM in Hyper-V Manager)." };
     }
 

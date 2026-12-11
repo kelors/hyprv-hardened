@@ -22,14 +22,17 @@ First release of the hardened fork.
   it free an arbitrary address).
 - **Debugger launcher** is refused while hyprv runs elevated: its command line comes from
   `settings.json`, which any non-elevated process of the user can rewrite.
+- **Invalid `settings.json`:** a copy (`settings.json.bad-<n>`) is kept before hyprv rewrites it.
 
 ### Fixes
 - **"Not running" on non-English Windows:** WMI is now queried with en-US strings (`MS_409`) and
   the localized `Caption='Virtual Machine'` filter was removed.
 - **Hyper-V jobs are really awaited:** WMI reference out-params (`Job`) were always read as empty,
-  so failed operations reported success. Failures are now shown.
+  so failed operations reported success. Failures are now shown. To keep the UI responsive, a job
+  still running after ~8 s on the UI thread is handed to a background watcher that reports a
+  failure later.
 - **Freezes:** bounded rdphost handshake (no more permanent UI hang), no settings deadlock when
-  logging, closing tabs/windows no longer blocks the UI for 2 s per tab.
+  logging, closing tabs/windows no longer blocks the UI for up to 2 s per tab (300 ms grace period).
 - **Crashes:** opening a dialog while another one is open no longer terminates the app;
   an invalid `settings.json` no longer prevents startup.
 - **VM settings dialog:** a partly failed Save reloads the dialog from the VM's real state and

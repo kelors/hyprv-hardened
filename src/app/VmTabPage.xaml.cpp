@@ -11,7 +11,6 @@
 #include <microsoft.ui.xaml.window.h>   // IWindowNative
 #include <objbase.h>
 #include <combaseapi.h>
-#include <thread>
 
 #include <winrt/Microsoft.UI.Windowing.h>
 #include <winrt/Microsoft.UI.h>                  // WindowId
@@ -252,6 +251,7 @@ namespace winrt::hyprv_app::implementation
     void VmTabPage::TearDownClient()
     {
         if (!m_client) return;
+        ++m_clientGen;   // hardening: callbacks already queued by this client are now stale
         HyprvAppLog(L"[tab] TearDownClient vm=%s", m_vmGuid.c_str());
         StopEnhancedFit();
         m_client->Hide();
@@ -807,15 +807,14 @@ namespace winrt::hyprv_app::implementation
         {
             HyprvAppLog(L"[tab] ShutdownClient vm=%s — stopping rdphost child",
                 m_vmGuid.c_str());
-            // Hardening: Stop() waits up to 2 s for the child to exit; doing
-            // that on the UI thread froze the window for N x 2 s when closing
-            // a window with N tabs. Hide now, finish stopping in the
-            // background (the child is also in a kill-on-close job object).
-            m_client->Hide();
-            std::thread([c = std::move(m_client)]() mutable {
-                c->Stop();
-                c.reset();
-            }).detach();
+            // Hardening: Stop() used to wait up to 2 s per tab on the UI thread
+            // (N x 2 s when closing a window with N tabs). The tab is going
+            // away, so a short grace period is enough: the child normally
+            // exits right after the Shutdown IPC; otherwise TerminateProcess
+            // (it is also in a kill-on-close job object). Kept synchronous on
+            // the UI thread on purpose (input attachment / owner window).
+            m_client->Stop(300);
+            m_client.reset();
         }
     }
 

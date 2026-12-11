@@ -145,7 +145,7 @@ namespace hyprv::app
         void Focus();
 
         // Idempotent. Sends Shutdown, waits 2s, TerminateProcess if needed, cleans up.
-        void Stop();
+        void Stop(unsigned long waitMs = 2000);   // ms to wait for a graceful exit before TerminateProcess
 
         // Optional human-readable tag (typically the VM's friendly name) that
         // appears in the unified hyprv.log next to the child's process id —

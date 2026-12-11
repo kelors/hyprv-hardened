@@ -21,7 +21,6 @@ namespace hyprv::app
     {
         constexpr DWORD kPipeBuf       = 64 * 1024;
         constexpr DWORD kHandshakeWait = 15000;      // ms — child must connect + report its HWND this fast (hardening: now enforced)
-        constexpr DWORD kShutdownWait  = 2000;       // ms — wait before TerminateProcess
 
         // mstscax's UpdateSessionDisplaySettings rejects an arbitrary
         // desktopScaleFactor — only a fixed set of percentages is valid
@@ -869,7 +868,7 @@ namespace hyprv::app
         m_impl->lastW  = 0;       m_impl->lastH  = 0;
     }
 
-    void RdpHostClient::Stop()
+    void RdpHostClient::Stop(unsigned long waitMs)
     {
         if (!m_impl) return;
         // Try graceful shutdown first.
@@ -877,7 +876,7 @@ namespace hyprv::app
             m_impl->SendP2C(hyprv::ipc::P2C::Shutdown, nullptr, 0);
         if (m_impl->procInfo.hProcess)
         {
-            if (WaitForSingleObject(m_impl->procInfo.hProcess, kShutdownWait) == WAIT_TIMEOUT)
+            if (WaitForSingleObject(m_impl->procInfo.hProcess, waitMs) == WAIT_TIMEOUT)
                 TerminateProcess(m_impl->procInfo.hProcess, 0);
         }
         m_impl->Cleanup();

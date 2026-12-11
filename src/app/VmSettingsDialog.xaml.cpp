@@ -32,7 +32,7 @@ namespace
     T NumOr(double v, T fallback) noexcept
     {
         if (std::isnan(v) || v < 0.0 ||
-            v > static_cast<double>((std::numeric_limits<T>::max)()))
+            v >= static_cast<double>((std::numeric_limits<T>::max)()))
             return fallback;
         return static_cast<T>(v);
     }

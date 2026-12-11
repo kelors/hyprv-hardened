@@ -838,6 +838,13 @@ namespace hyprv::app::vm
         // safety cap; the typical wait is one poll cycle.
         void KickPollAndWait(int timeoutMs = 2000);
 
+        // Hardening: surface a failure of a Hyper-V job that was handed to a
+        // background watcher (see WaitForJob in VMManager.cpp).
+        void ReportBackgroundJobFailure(std::wstring const& message)
+        {
+            NotifyError(L"Hyper-V", message);
+        }
+
     private:
         VMManager();
         ~VMManager();

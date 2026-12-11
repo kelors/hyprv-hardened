@@ -58,4 +58,8 @@ namespace hyprv::app::ui
     // caller is expected to gate the affordance on that). Shared by the
     // title-bar button and the context-menu item.
     unsigned long LaunchVmDebugger(std::wstring const& vmGuid);
+    // Returned by LaunchVmDebugger when the launch is refused because hyprv
+    // runs elevated (hardening: the command line comes from settings.json,
+    // which non-elevated processes can rewrite).
+    constexpr unsigned long kDebuggerRefusedElevated = 0x20000001ul;
 }

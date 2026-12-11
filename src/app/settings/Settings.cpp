@@ -112,7 +112,13 @@ namespace hyprv::app::settings
         // exception used to escape the constructor and kill the app at every
         // launch. Keep whatever was read so far + defaults for the rest.
         try { Load(); }
-        catch (...) { HyprvAppLog(L"[settings] %s: invalid content, using defaults for unread values", m_path.c_str()); }
+        catch (...)
+        {
+            // The next save would rewrite settings.json without the sections
+            // that weren't read: keep a copy of the original first.
+            std::wstring backup = m_path.wstring() + L".bad-" + std::to_wstring(GetTickCount64());
+            CopyFileW(m_path.c_str(), backup.c_str(), TRUE);
+        }
         g_logEnabledFast.store(m_diagnostics.loggingEnabled);
         m_saveThread = std::thread([this] { SaveLoop(); });
     }

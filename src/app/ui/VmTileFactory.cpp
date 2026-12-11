@@ -147,7 +147,7 @@ namespace hyprv::app::ui
             if (elevated)
             {
                 HyprvAppLog(L"[dbg] refused: hyprv is elevated and the debugger command comes from settings.json");
-                return ERROR_ACCESS_DENIED;
+                return kDebuggerRefusedElevated;
             }
         }
         std::wstring cmdline = L"\"" + exe + L"\" " + args;

@@ -105,6 +105,10 @@ jobs:
             $have = Get-ChildItem $inst -Recurse -File | Where-Object { $_.Name -notlike 'unins*' } | ForEach-Object { $_.FullName.Substring($inst.Length) }
             $diff = Compare-Object ($want | Sort-Object) ($have | Sort-Object)
             if ($diff) { $diff | Format-Table | Out-String | Write-Host; throw "upgrade left a different file set" }
+            Start-Sleep -Seconds 5   # let any late cleanup of the old uninstaller happen
+            foreach ($f in 'unins000.exe','unins000.dat') {
+              if (-not (Test-Path "$inst\$f")) { throw "upgrade lost $f (the new version could not be uninstalled)" }
+            }
             Write-Host "Upgrade from the published release - OK (identical file set)"
           }
           $u = Start-Process "$inst\unins000.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru

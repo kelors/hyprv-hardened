@@ -107,13 +107,17 @@ begin
     Log('Previous uninstaller could not be started; installing over it.');
     Exit;
   end;
-  // The uninstaller finishes its work in a second process: wait (max 60 s)
-  // until it has removed its own uninstall data.
+  // The uninstaller finishes its work in a second process and deletes its
+  // own unins000.dat / unins000.exe LAST. Wait (max 60 s) until both are gone:
+  // otherwise its late cleanup would delete the NEW version's uninstaller.
   Waited := 0;
-  while (OldDir <> '') and FileExists(AddBackslash(OldDir) + 'unins000.dat') and (Waited < 60000) do
+  while (OldDir <> '') and (Waited < 60000) and
+        (FileExists(AddBackslash(OldDir) + 'unins000.dat') or
+         FileExists(AddBackslash(OldDir) + 'unins000.exe')) do
   begin
     Sleep(250);
     Waited := Waited + 250;
   end;
+  Sleep(500);
   Log(Format('Previous version removed (exit code %d, waited %d ms).', [ResultCode, Waited]));
 end;

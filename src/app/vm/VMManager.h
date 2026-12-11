@@ -221,6 +221,11 @@ namespace hyprv::app::vm
             // / SwapFileDataRoot on the VSSD before DefineSystem (verified: the
             // VM config lands under this path and the dir is auto-created).
             std::wstring vmStoragePath;
+
+            // hyprv-hardened: enable a virtual TPM (Generation 2 only), e.g. for
+            // Windows 11 guests. Uses the same path as Settings > Security
+            // (SetVmTpm: key protector + Msvm_SecuritySettingData.TpmEnabled).
+            bool         enableTpm      = false;
         };
         // Create a VM from `cfg`. Returns the new VM's GUID on success (so the
         // caller can open a tab for it), or an empty string if the core create

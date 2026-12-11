@@ -3,6 +3,17 @@
 All notable changes of this fork compared with upstream
 [jxy-s/hyprv](https://github.com/jxy-s/hyprv) (based on upstream commit `26ffce7`).
 
+## [v1.2.0-hardened] - 2026-12-11
+
+### Added
+- **Installer** (`hyprv-hardened-setup-x64.exe`, Inno Setup): installs into Program Files with a
+  Start-menu shortcut (optional desktop one) and an uninstaller. Installed files don't carry the
+  "downloaded from the Internet" mark, so Windows no longer shows a security prompt at each
+  launch, and Program Files can only be modified by administrators. The portable zip remains.
+- **New VM: "Enable a virtual TPM" checkbox** (Generation 2 only), e.g. for Windows 11 guests.
+  If enabling the TPM fails, the VM is still created and an error explains how to enable it in
+  Settings > Security.
+
 ## [v1.1.1-hardened] - 2026-12-11
 
 ### Fixes

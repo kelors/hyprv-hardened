@@ -389,9 +389,12 @@ namespace winrt::hyprv_app::implementation
         cfg.switchName      = switchName;
         cfg.isoPath         = isoPath;
         cfg.vmStoragePath   = vmStoragePath;
+        cfg.enableTpm       = CheckBoxOn(tpmCheck());
 
         // ---- Validate. ----
         std::wstring err;
+        if (cfg.enableTpm && generation != 2)
+            err = L"A virtual TPM requires a Generation 2 virtual machine.";
         if (name.empty())
             err = L"Enter a name for the virtual machine.";
         else if (CheckBoxOn(customLocationCheck()) && vmStoragePath.empty())

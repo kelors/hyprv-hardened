@@ -68,11 +68,32 @@ jobs:
           Write-Host "hyprv.exe still running after 15 s - OK"
           Stop-Process -Id $p.Id -Force
 
+      - name: Installer (Inno Setup)
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup -y --no-progress
+            if ($LASTEXITCODE -ne 0) { throw "Inno Setup install failed" }
+          }
+          $ver = (Select-String -Path src\app\hyprv.rc -Pattern 'VALUE "FileVersion",\s*"([\d.]+)"').Matches[0].Groups[1].Value
+          & $iscc /Qp "/DMyAppVersion=$ver" "/DSourceDir=..\dist\hyprv-hardened" installer\hyprv-hardened.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed" }
+          # Silent install / uninstall round-trip
+          $p = Start-Process dist\hyprv-hardened-setup-x64.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "silent install failed ($($p.ExitCode))" }
+          $inst = "$env:ProgramFiles\hyprv-hardened"
+          if (-not (Test-Path "$inst\hyprv.exe")) { throw "hyprv.exe not installed" }
+          Write-Host "Installed to $inst - OK"
+          $u = Start-Process "$inst\unins000.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
+          if ($u.ExitCode -ne 0) { throw "silent uninstall failed ($($u.ExitCode))" }
+          Write-Host "Uninstall - OK"
+
       - name: Zip + SHA-256 sums
         shell: pwsh
         run: |
           Compress-Archive -Path dist\hyprv-hardened -DestinationPath dist\hyprv-hardened-x64.zip -Force
-          $lines = foreach ($f in @("dist\hyprv-hardened-x64.zip", "dist\hyprv-hardened\hyprv.exe", "dist\hyprv-hardened\hyprv-rdphost.exe")) {
+          $lines = foreach ($f in @("dist\hyprv-hardened-setup-x64.exe", "dist\hyprv-hardened-x64.zip", "dist\hyprv-hardened\hyprv.exe", "dist\hyprv-hardened\hyprv-rdphost.exe")) {
             $h = (Get-FileHash $f -Algorithm SHA256).Hash
             "$h  $(Split-Path $f -Leaf)"
           }
@@ -83,6 +104,7 @@ jobs:
         with:
           name: hyprv-hardened-x64
           path: |
+            dist/hyprv-hardened-setup-x64.exe
             dist/hyprv-hardened-x64.zip
             dist/SHA256SUMS.txt
           if-no-files-found: error
@@ -121,5 +143,6 @@ jobs:
           name: hyprv-hardened ${{ github.ref_name }}
           body_path: notes.md
           files: |
+            dist/hyprv-hardened-setup-x64.exe
             dist/hyprv-hardened-x64.zip
             dist/SHA256SUMS.txt

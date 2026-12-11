@@ -2559,6 +2559,20 @@ namespace hyprv::app::vm
                 }
             }
 
+            // hyprv-hardened: virtual TPM on request (Gen 2 only). Best-effort
+            // like the other device steps, but a failure is surfaced: a
+            // Windows 11 install would otherwise fail later for no obvious reason.
+            if (cfg.enableTpm && cfg.generation == 2)
+            {
+                if (!SetVmTpm(guid, true))
+                {
+                    HyprvAppLog(L"[vmm] CreateVM: SetVmTpm failed (continuing)");
+                    NotifyError(cfg.name,
+                        L"The virtual machine was created, but its virtual TPM couldn't be "
+                        L"enabled. You can enable it in the VM's Settings > Security.");
+                }
+            }
+
             KickPoll();   // surface the new VM in the next snapshot
             return guid;
         }

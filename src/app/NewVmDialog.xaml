@@ -123,6 +123,11 @@
                     </Grid>
                     <TextBlock Style="{StaticResource HintText}"
                                Text="Generation 2 uses UEFI firmware with Secure Boot and suits modern 64-bit guests. Generation 1 uses legacy BIOS for older operating systems. This cannot be changed later." />
+                    <CheckBox x:Name="tpmCheck"
+                              Content="Enable a virtual TPM (needed for Windows 11)"
+                              FontSize="12" MinHeight="28" IsChecked="False" />
+                    <TextBlock Style="{StaticResource HintText}"
+                               Text="Generation 2 only. Hyper-V protects the TPM with a key stored on this host (a local key protector is created if none exists)." />
 
                     <!-- MEMORY + PROCESSOR -->
                     <TextBlock Text="Memory and processor"

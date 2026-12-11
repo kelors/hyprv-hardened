@@ -7,7 +7,8 @@
 **A security- and reliability-hardened fork of [hyprv](https://github.com/jxy-s/hyprv),
 a modern tabbed Hyper-V Manager &amp; Remote Desktop client for Windows.**
 
-[![Download](https://img.shields.io/badge/Download-hyprv--hardened%20(x64)-0078D6?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/kelors/hyprv-hardened/releases/latest/download/hyprv-hardened-x64.zip)
+[![Download installer](https://img.shields.io/badge/Download-Installer%20(x64)-0078D6?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/kelors/hyprv-hardened/releases/latest/download/hyprv-hardened-setup-x64.exe)
+[![Download portable](https://img.shields.io/badge/Download-Portable%20zip-5C6BC0?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/kelors/hyprv-hardened/releases/latest/download/hyprv-hardened-x64.zip)
 [![Build](https://img.shields.io/github/actions/workflow/status/kelors/hyprv-hardened/build.yml?branch=main&style=for-the-badge&label=build)](https://github.com/kelors/hyprv-hardened/actions/workflows/build.yml)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg?style=for-the-badge)](LICENSE)
 
@@ -37,13 +38,21 @@ during a full review of the code. See the [CHANGELOG](CHANGELOG.md) for details.
 
 ### Download and run
 
-1. Download **[hyprv-hardened-x64.zip](https://github.com/kelors/hyprv-hardened/releases/latest/download/hyprv-hardened-x64.zip)**
-   (or pick a version on the [Releases](https://github.com/kelors/hyprv-hardened/releases) page).
+**Installer (recommended)**
+1. Download **[hyprv-hardened-setup-x64.exe](https://github.com/kelors/hyprv-hardened/releases/latest/download/hyprv-hardened-setup-x64.exe)**.
 2. *(Recommended)* Check its hash against the release's `SHA256SUMS.txt`:
-   `Get-FileHash .\hyprv-hardened-x64.zip`
-3. Right-click the zip → **Properties** → tick **Unblock** → OK, then extract it.
-4. Run `hyprv.exe`. If your account isn't in "Hyper-V Administrators", hyprv asks for
-   administrator rights (UAC).
+   `Get-FileHash .\hyprv-hardened-setup-x64.exe`
+3. Run it (Windows may show a SmartScreen warning once, see below). It installs into
+   `C:\Program Files\hyprv-hardened` with a Start-menu shortcut and an uninstaller.
+   Installed files don't carry the "downloaded from the Internet" mark, so there is no
+   security prompt at each launch.
+
+**Portable zip**
+1. Download **[hyprv-hardened-x64.zip](https://github.com/kelors/hyprv-hardened/releases/latest/download/hyprv-hardened-x64.zip)**.
+2. Right-click the zip → **Properties** → tick **Unblock** → OK, then extract it.
+3. Run `hyprv.exe`.
+
+If your account isn't in "Hyper-V Administrators", hyprv asks for administrator rights (UAC).
 
 ### Before you use it
 
@@ -95,13 +104,22 @@ les bugs trouvés lors d'une relecture complète du code. Le détail est dans le
 
 ### Télécharger et lancer
 
-1. Télécharge **[hyprv-hardened-x64.zip](https://github.com/kelors/hyprv-hardened/releases/latest/download/hyprv-hardened-x64.zip)**
-   (ou choisis une version sur la page [Releases](https://github.com/kelors/hyprv-hardened/releases)).
-2. *(Recommandé)* Vérifie l'empreinte avec le fichier `SHA256SUMS.txt` de la release :
-   `Get-FileHash .\hyprv-hardened-x64.zip`
-3. Clic droit sur le zip → **Propriétés** → coche **Débloquer** → OK, puis décompresse-le.
-4. Lance `hyprv.exe`. Si ton compte n'est pas dans le groupe « Administrateurs Hyper-V »,
-   hyprv demande les droits administrateur (UAC).
+**Installeur (recommandé)**
+1. Télécharge **[hyprv-hardened-setup-x64.exe](https://github.com/kelors/hyprv-hardened/releases/latest/download/hyprv-hardened-setup-x64.exe)**.
+2. *(Recommandé)* Vérifie l'empreinte avec le `SHA256SUMS.txt` de la release :
+   `Get-FileHash .\hyprv-hardened-setup-x64.exe`
+3. Lance-le (SmartScreen peut avertir une fois, voir plus bas). Il installe dans
+   `C:\Program Files\hyprv-hardened`, avec un raccourci dans le menu Démarrer et un
+   désinstalleur. Les fichiers installés ne portent pas la marque « téléchargé depuis
+   Internet » : plus d'avertissement de sécurité à chaque lancement.
+
+**Version portable (zip)**
+1. Télécharge **[hyprv-hardened-x64.zip](https://github.com/kelors/hyprv-hardened/releases/latest/download/hyprv-hardened-x64.zip)**.
+2. Clic droit sur le zip → **Propriétés** → coche **Débloquer** → OK, puis décompresse-le.
+3. Lance `hyprv.exe`.
+
+Si ton compte n'est pas dans « Administrateurs Hyper-V », hyprv demande les droits
+administrateur (UAC).
 
 ### À savoir avant de l'utiliser
 

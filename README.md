@@ -54,6 +54,9 @@ during a full review of the code. See the [CHANGELOG](CHANGELOG.md) for details.
 
 If your account isn't in "Hyper-V Administrators", hyprv asks for administrator rights (UAC).
 
+**Language:** English or French, following the Windows display language; change it in
+**App settings → General → Language** (applied after a restart).
+
 **Updates (from v1.5.0):** at startup the app asks GitHub (`api.github.com`) whether a newer
 release exists; if so it offers to download it. With the installed version, "Download and
 install" downloads the installer, checks its SHA-256 against the release's `SHA256SUMS.txt`,
@@ -131,6 +134,10 @@ les bugs trouvés lors d'une relecture complète du code. Le détail est dans le
 
 Si ton compte n'est pas dans « Administrateurs Hyper-V », hyprv demande les droits
 administrateur (UAC).
+
+**Langue :** français ou anglais, selon la langue d'affichage de Windows ; modifiable dans
+**App settings → General → Language** (« Paramètres → Général → Langue » en français),
+appliqué après un redémarrage.
 
 **Mises à jour (depuis la v1.5.0) :** au démarrage, l'appli demande à GitHub (`api.github.com`)
 s'il existe une version plus récente ; si oui, elle propose de la télécharger. Avec la version

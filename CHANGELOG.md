@@ -3,6 +3,19 @@
 All notable changes of this fork compared with upstream
 [jxy-s/hyprv](https://github.com/jxy-s/hyprv) (based on upstream commit `26ffce7`).
 
+## [v1.7.0-hardened] - 2026-12-11
+
+### Added
+- **French interface.** HyprV Hardnd follows the Windows display language (French or English);
+  **App settings → General → Language** forces one or the other (applied after a restart).
+  About 640 texts are translated: windows, menus, dialogs, settings, error messages. Some
+  technical names coming straight from Hyper-V (device names such as "Hard Drive (IDE)", WMI
+  error texts) stay in English. The installer's language choice only affects the installer.
+- CI now also starts the app with the French interface and takes screenshots.
+
+### Fixes
+- Settings: section names with accents are capitalised correctly in the left list.
+
 ## [v1.6.1-hardened] - 2026-12-11
 
 ### Changed

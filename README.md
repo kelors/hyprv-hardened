@@ -22,7 +22,7 @@ a modern tabbed Hyper-V Manager &amp; Remote Desktop client for Windows.**
 
 ### What is it?
 
-**hyprv** (by [John Shaw / jxy-s](https://github.com/jxy-s/hyprv)) is an alternative to Hyper-V
+**hyprv** (by [Johnny Shaw / jxy-s](https://github.com/jxy-s/hyprv)) is an alternative to Hyper-V
 Manager: every VM opens as a **tab with a real RDP session** (enhanced mode, clipboard, dynamic
 resize, DPI), with a hardware editor, checkpoints, tear-away tabs and more.
 
@@ -93,7 +93,7 @@ GitHub Actions builds every push ([workflow](.github/workflows/build.yml)): Visu
 
 ### C'est quoi ?
 
-**hyprv** (par [John Shaw / jxy-s](https://github.com/jxy-s/hyprv)) remplace le Gestionnaire
+**hyprv** (par [Johnny Shaw / jxy-s](https://github.com/jxy-s/hyprv)) remplace le Gestionnaire
 Hyper-V : chaque VM s'ouvre dans un **onglet avec une vraie session RDP** (mode étendu,
 presse-papiers, redimensionnement, DPI), avec un éditeur de matériel, les points de contrôle,
 le détachement d'onglets en fenêtres, etc.
@@ -162,7 +162,7 @@ fonction : installe la 1.5.0 à la main une fois.
 
 ## Credits &amp; license
 
-- Original project: **[hyprv](https://github.com/jxy-s/hyprv)** by John Shaw (jxy-s), MIT.
+- Original project: **[hyprv](https://github.com/jxy-s/hyprv)** by Johnny Shaw (jxy-s), MIT.
 - Hardening fork: **kelors**.
 
 Licensed under the **[MIT License](LICENSE)**. Copyright © 2026 jxy-s; modifications © 2026 kelors.

@@ -15,6 +15,10 @@ All notable changes of this fork compared with upstream
 ### Fixes
 - **App settings:** the section list on the left now follows the scroll position (it only
   followed clicks before).
+- **"Check for updates now"** shows a spinner while it checks and the result next to the button
+  ("You're up to date…", "Version … is available", or the error). Network timeouts were added
+  so a check can't hang for minutes.
+- README: the upstream author's name is Johnny Shaw (was misspelled "John Shaw").
 
 ## [v1.5.1-hardened] - 2026-12-11
 

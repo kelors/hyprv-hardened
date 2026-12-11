@@ -456,12 +456,40 @@ namespace winrt::hyprv_app::implementation
                 checkNow.FontSize(12);
                 checkNow.MinHeight(28);
                 checkNow.Margin({ 0, 6, 0, 0 });
+                ProgressRing ring;
+                ring.Width(16);
+                ring.Height(16);
+                ring.IsActive(false);
+                ring.Visibility(Visibility::Collapsed);
+                ring.VerticalAlignment(VerticalAlignment::Center);
+                TextBlock status;
+                status.FontSize(12);
+                status.TextWrapping(TextWrapping::Wrap);
+                status.VerticalAlignment(VerticalAlignment::Center);
+                StackPanel line;
+                line.Orientation(Orientation::Horizontal);
+                line.Spacing(10);
+                line.Margin({ 0, 6, 0, 0 });
+                line.Children().Append(checkNow);
+                line.Children().Append(ring);
+                line.Children().Append(status);
+                checkNow.Margin({ 0, 0, 0, 0 });
                 auto weakWin = m_mainWindow;
-                checkNow.Click([weakWin](Windows::Foundation::IInspectable const&,
-                                         RoutedEventArgs const&) {
-                    hyprv::app::ui::StartUpdateCheck(weakWin, true);
+                checkNow.Click([weakWin, ring, status](Windows::Foundation::IInspectable const& sender,
+                                                       RoutedEventArgs const&) {
+                    auto btn = sender.try_as<Button>();
+                    using St = hyprv::app::ui::UpdateCheckState;
+                    hyprv::app::ui::StartUpdateCheck(weakWin, true,
+                        [btn, ring, status](St st, std::wstring const& text) {
+                            const bool busy = (st == St::Checking || st == St::Available);
+                            ring.IsActive(busy);
+                            ring.Visibility(busy ? Visibility::Visible : Visibility::Collapsed);
+                            if (btn) btn.IsEnabled(!busy);
+                            if (st != St::Finished || !text.empty())
+                                status.Text(winrt::hstring{ text });
+                        });
                 });
-                updRow.Children().Append(checkNow);
+                updRow.Children().Append(line);
             }
             addRow(generalIdx, updRow,
                 L"update updates upgrade version new release download install github check");

@@ -63,6 +63,9 @@ namespace hyprv::app::update
                 WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME,
                 WINHTTP_NO_PROXY_BYPASS, 0));
             if (!session) { error = L"Network initialisation failed."; return false; }
+            // Resolve / connect / send / receive (per read): fail in seconds,
+            // not minutes, when the network or a proxy doesn't answer.
+            WinHttpSetTimeouts(session.get(), 10000, 10000, 15000, 30000);
             // Never follow a redirect from HTTPS to plain HTTP.
             DWORD policy = WINHTTP_OPTION_REDIRECT_POLICY_DISALLOW_HTTPS_TO_HTTP;
             WinHttpSetOption(session.get(), WINHTTP_OPTION_REDIRECT_POLICY, &policy, sizeof(policy));

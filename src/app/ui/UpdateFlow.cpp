@@ -91,12 +91,21 @@ namespace
         }).detach();
     }
 
+    using hyprv::app::ui::UpdateCheckState;
+    using hyprv::app::ui::UpdateStatusFn;
+
+    void Report(UpdateStatusFn const& fn, UpdateCheckState st, std::wstring const& text)
+    {
+        if (fn) { try { fn(st, text); } catch (...) {} }
+    }
+
     winrt::fire_and_forget ShowUpdateCoro(
         winrt::com_ptr<winrt::hyprv_app::implementation::MainWindow> win,
         WeakWin weakWin,
         ReleaseInfo rel,
         std::array<int, 4> current,
-        bool manual)
+        bool manual,
+        UpdateStatusFn status)
     {
         using namespace winrt::Microsoft::UI::Xaml;
         using namespace winrt::Microsoft::UI::Xaml::Controls;
@@ -146,12 +155,20 @@ namespace
             {
                 HyprvAppLog(L"[update] dialog couldn't open (another dialog open?)");
                 g_busy = false;
+                Report(status, UpdateCheckState::Finished, L"");
                 co_return;
             }
         }
         if (result == ContentDialogResult::Primary)
         {
-            if (canInstall) { StartDownload(weakWin, rel); co_return; }   // keeps g_busy
+            if (canInstall)
+            {
+                Report(status, UpdateCheckState::Finished,
+                       L"Downloading version " + upd::VersionString(rel.version) +
+                       L"\u2026 (progress in the title bar)");
+                StartDownload(weakWin, rel);   // keeps g_busy
+                co_return;
+            }
             upd::OpenUrl(rel.pageUrl);
         }
         else if (result == ContentDialogResult::Secondary)
@@ -160,26 +177,29 @@ namespace
             HyprvAppLog(L"[update] user skipped %s", rel.tag.c_str());
         }
         g_busy = false;
+        Report(status, UpdateCheckState::Finished, L"");
     }
 }
 
 namespace hyprv::app::ui
 {
-    void StartUpdateCheck(WeakWin const& weakWindow, bool manual)
+    void StartUpdateCheck(WeakWin const& weakWindow, bool manual, UpdateStatusFn status)
     {
         if (g_busy.exchange(true))
         {
-            if (manual) Info(weakWindow, L"Updates", L"An update check or download is already running.");
+            Report(status, UpdateCheckState::Failed,
+                   L"An update check or download is already running.");
             return;
         }
+        Report(status, UpdateCheckState::Checking, L"Checking GitHub\u2026");
         auto queue = winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread();
-        std::thread([weakWindow, manual, queue]
+        std::thread([weakWindow, manual, queue, status]
         {
             winrt::init_apartment(winrt::apartment_type::multi_threaded);
             std::wstring error;
             auto rel = upd::FetchLatestRelease(error);
             auto current = upd::CurrentVersion();
-            Post(queue, [weakWindow, manual, rel, error, current]
+            Post(queue, [weakWindow, manual, rel, error, current, status]
             {
                 auto win = weakWindow.get();
                 if (!win) { g_busy = false; return; }
@@ -187,7 +207,8 @@ namespace hyprv::app::ui
                 {
                     g_busy = false;
                     HyprvAppLog(L"[update] check failed: %s", error.c_str());
-                    if (manual) Info(weakWindow, L"Couldn't check for updates", error);
+                    Report(status, UpdateCheckState::Failed, L"Couldn't check: " + error);
+                    if (manual && !status) Info(weakWindow, L"Couldn't check for updates", error);
                     return;
                 }
                 const bool newer = hyprv::pure::CompareVersions(rel->version, current) > 0;
@@ -196,18 +217,22 @@ namespace hyprv::app::ui
                 if (!newer)
                 {
                     g_busy = false;
-                    if (manual)
-                        Info(weakWindow, L"No update",
-                             L"You're up to date (HyprV Hardnd " + upd::VersionString(current) + L").");
+                    const std::wstring msg = L"You're up to date (HyprV Hardnd " +
+                        upd::VersionString(current) + L", latest release " + rel->tag + L").";
+                    Report(status, UpdateCheckState::UpToDate, msg);
+                    if (manual && !status) Info(weakWindow, L"No update", msg);
                     return;
                 }
                 if (!manual &&
                     hyprv::app::settings::Settings::Instance().SkippedUpdateTag() == rel->tag)
                 {
                     g_busy = false;
+                    Report(status, UpdateCheckState::Finished, L"");
                     return;
                 }
-                ShowUpdateCoro(win, weakWindow, *rel, current, manual);
+                Report(status, UpdateCheckState::Available,
+                       L"Version " + upd::VersionString(rel->version) + L" is available.");
+                ShowUpdateCoro(win, weakWindow, *rel, current, manual, status);
             });
         }).detach();
     }

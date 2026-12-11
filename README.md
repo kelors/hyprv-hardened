@@ -109,7 +109,7 @@ during a full review of the code. See the [CHANGELOG](CHANGELOG.md) for details.
 
 GitHub Actions builds every push ([workflow](.github/workflows/build.yml)): Visual Studio 2026,
 `msbuild hyprv.slnx -p:Configuration=Release -p:Platform=x64 -p:WindowsPackageType=None
--p:WindowsAppSDKSelfContained=true`. Pushing a `v*` tag publishes a release.
+-p:WindowsAppSDKSelfContained=true`. Publishing a GitHub Release (tag `v*`) builds the zip and attaches it with its SHA-256 sums.
 
 ---
 

@@ -1,14 +1,16 @@
 # Builds hyprv-hardened as a standalone (unpackaged, self-contained) Windows app:
 # a folder with hyprv.exe + hyprv-rdphost.exe + the Windows App SDK runtime.
 #  - every push / manual run: build + checks, zip uploaded as a workflow artifact
-#  - a pushed tag "v*": same build, then a GitHub Release with the zip and SHA-256 sums
+#  - a GitHub Release published from the web UI (tag "v*"): same build, then the zip and
+#    SHA-256 sums are attached to that release
 # No MSIX, no signing, no auto-update.
 name: build
 
 on:
   push:
     branches: ['**']
-    tags: ['v*']
+  release:
+    types: [published]
   workflow_dispatch:
 
 permissions:

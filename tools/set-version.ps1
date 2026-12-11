@@ -20,8 +20,8 @@
 
     Release flow (hyprv-hardened):
       pwsh tools/set-version.ps1 1.0.1.0
-      git commit -am "Version 1.0.1.0" ; git tag v1.0.1-hardened ; git push --follow-tags
-      (GitHub Actions builds the zip and publishes the release.)
+      git commit -am "Version 1.0.1.0" ; git push ; then publish a release "v1.0.1-hardened" on GitHub
+      (GitHub Actions builds the zip and attaches it to the release.)
 
 .EXAMPLE
     pwsh tools/set-version.ps1 1.0.0.1

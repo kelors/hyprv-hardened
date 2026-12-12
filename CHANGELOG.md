@@ -3,6 +3,22 @@
 All notable changes of this fork compared with upstream
 [jxy-s/hyprv](https://github.com/jxy-s/hyprv) (based on upstream commit `26ffce7`).
 
+## [Unreleased]
+
+### Fixes
+- A virtual switch whose name contains an apostrophe (e.g. "Lab's switch") couldn't be chosen
+  for a new VM or a network adapter: its name broke the Hyper-V (WQL) query. Names are now
+  escaped (CI creates such a switch and connects a new VM to it).
+- rdphost initializes OLE (`OleInitialize`) instead of plain COM, as Microsoft requires for
+  clipboard use. Note: CI showed copy/paste already worked over a normal RDP session without
+  it, so this is not the fix for VM copy/paste (still being diagnosed).
+
+### Repository
+- CI: new clipboard test over a real RDP session opened by the app (loopback to the runner,
+  dedicated local user), both directions, run against the published release and the new build.
+- CI: the third-party release action is pinned to a commit; README summary updated (installer,
+  updates, French interface, cloning).
+
 ## [v1.8.2-hardened] - 2026-12-12
 
 ### Changed

@@ -73,10 +73,7 @@ namespace
         std::lock_guard<std::mutex> lk(g_sockLock);
         if (g_sock == INVALID_SOCKET) return;
         if (!SendText(g_sock, MsgType::ClipText, text))
-        {
-            closesocket(g_sock);   // the reader thread notices and reconnects
-            g_sock = INVALID_SOCKET;
-        }
+            shutdown(g_sock, SD_BOTH);   // the reader thread notices, closes and reconnects
     }
 
     // Network thread: connect, say hello, read frames; reconnect on failure.
@@ -200,7 +197,7 @@ namespace
         g_stop = true;
         {
             std::lock_guard<std::mutex> lk(g_sockLock);
-            if (g_sock != INVALID_SOCKET) { shutdown(g_sock, SD_BOTH); closesocket(g_sock); g_sock = INVALID_SOCKET; }
+            if (g_sock != INVALID_SOCKET) shutdown(g_sock, SD_BOTH);   // the network thread closes it
         }
         net.detach();
         WSACleanup();

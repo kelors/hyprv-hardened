@@ -3,6 +3,33 @@
 All notable changes of this fork compared with upstream
 [jxy-s/hyprv](https://github.com/jxy-s/hyprv) (based on upstream commit `26ffce7`).
 
+## [v1.9.4-hardened] - 2026-12-12
+
+A clean base before feedback-driven fixes: logo finished, full review, fixes below. (The
+version number goes from 1.9.1 straight to 1.9.4.)
+
+### Changed
+- **Logo fills its square at every size.** It used about 88 % × 79 % of the icon at 24 px
+  (taskbar, Start search results) and was off-centre, with an empty margin in the large sizes
+  too. Every size of the icon file is now fitted to the full square and centred; same for the
+  README image, the repository image and the profile picture.
+- **Guest tools:** `HyprV-Guest-Tools-Setup.exe` (on the `HYPRV_TOOLS` disc) now has the app's
+  icon and version information.
+
+### Fixes (full review)
+- **Guest tools, host side:** a connection's socket could be closed by its own thread while
+  another thread was sending on it (a closed handle can be reused by Windows for another
+  socket). Only the connection's thread closes it now; other threads send or shut it down under
+  the same lock, after checking it's still open.
+- **Guest tools, agent:** after a failed send the socket was closed twice (by the sender and by
+  the reader thread), with the same handle-reuse risk. The sender now only shuts it down.
+- **Guest tools, host side:** the 64-connection limit only counted agents that had finished
+  their handshake; a VM could open many connections that never say Hello, each holding a
+  thread for 10 s. Every connection thread counts now.
+- **README:** corrected what is tested (the CI does much more than a startup test; the guest
+  tools aren't tested inside a real guest), no unverified "Home edition included" claim, and
+  the portable version's one-time administrator run for clipboard sharing.
+
 ## [v1.9.1-hardened] - 2026-12-12
 
 ### Changed

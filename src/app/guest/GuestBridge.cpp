@@ -35,12 +35,41 @@ namespace hyprv::app::guest
 
         struct GuestText { std::wstring vm; std::wstring text; };
 
+        // Socket ownership: only the connection's own thread closes `sock`
+        // (under sendLock, setting `closed`). Other threads send or shut it
+        // down under sendLock after checking `closed`, so they never touch a
+        // closed handle that Windows may already have reused.
         struct Connection
         {
             SOCKET sock = INVALID_SOCKET;
+            bool closed = false;
             std::wstring vm;
             std::wstring version;
             std::mutex sendLock;
+
+            bool Send(MsgType t, std::wstring const& text)
+            {
+                std::lock_guard<std::mutex> lk(sendLock);
+                if (closed) return false;
+                if (SendText(sock, t, text)) return true;
+                shutdown(sock, SD_BOTH);   // wakes the reader, which closes it
+                return false;
+            }
+            bool SendPing()
+            {
+                std::lock_guard<std::mutex> lk(sendLock);
+                return !closed && SendFrame(sock, MsgType::Ping, nullptr, 0);
+            }
+            void Shutdown()
+            {
+                std::lock_guard<std::mutex> lk(sendLock);
+                if (!closed) shutdown(sock, SD_BOTH);
+            }
+            void Close()   // connection thread only
+            {
+                std::lock_guard<std::mutex> lk(sendLock);
+                if (!closed) { closesocket(sock); closed = true; }
+            }
         };
 
         struct State
@@ -66,6 +95,10 @@ namespace hyprv::app::guest
         };
 
         State& S() { static State s; return s; }
+
+        // Every connection thread, handshake included (a VM could otherwise
+        // open connections that never say Hello, each holding a thread).
+        std::atomic<int> g_connThreads{ 0 };
 
         void Log(std::wstring const& m)
         {
@@ -108,10 +141,7 @@ namespace hyprv::app::guest
             std::wstring text;
             if (!GetClipboardText(S().wnd, text) || text.empty()) return;
             if (!force && S().lastSentTo[vm] == text) return;
-            {
-                std::lock_guard<std::mutex> lk(c->sendLock);
-                if (!SendText(c->sock, MsgType::ClipText, text)) { shutdown(c->sock, SD_BOTH); return; }
-            }
+            if (!c->Send(MsgType::ClipText, text)) return;
             S().lastSentTo[vm] = text;
             Log(L"host -> " + vm + L": " + std::to_wstring(text.size()) + L" chars");
         }
@@ -197,6 +227,7 @@ namespace hyprv::app::guest
 
         void ConnectionMain(std::shared_ptr<Connection> c)
         {
+            struct Count { ~Count() { --g_connThreads; } } count;
             // Handshake: the first frame must be Hello, within 10 s.
             DWORD tmo = 10000;
             setsockopt(c->sock, SOL_SOCKET, SO_RCVTIMEO, reinterpret_cast<const char*>(&tmo), sizeof(tmo));
@@ -206,7 +237,7 @@ namespace hyprv::app::guest
                 payload.size() > 64 || !PayloadToText(payload, c->version))
             {
                 Log(L"rejected a connection from " + c->vm + L" (bad handshake)");
-                closesocket(c->sock);
+                c->Close();
                 return;
             }
             tmo = 0;   // then no timeout (idle connections are normal)
@@ -219,7 +250,7 @@ namespace hyprv::app::guest
                 old = slot;   // one agent per VM: the newest wins
                 slot = c;
             }
-            if (old) shutdown(old->sock, SD_BOTH);
+            if (old) old->Shutdown();
             Log(L"agent " + c->version + L" connected: " + c->vm);
             if (S().wnd) PostMessageW(S().wnd, WM_APP + 11, 0, reinterpret_cast<LPARAM>(new std::wstring(c->vm)));
 
@@ -236,8 +267,7 @@ namespace hyprv::app::guest
                 }
                 else if (type == MsgType::Ping)
                 {
-                    std::lock_guard<std::mutex> lk(c->sendLock);
-                    SendFrame(c->sock, MsgType::Ping, nullptr, 0);
+                    c->SendPing();
                 }
                 else break;   // a second Hello is a protocol error
             }
@@ -246,7 +276,7 @@ namespace hyprv::app::guest
                 auto it = S().byVm.find(c->vm);
                 if (it != S().byVm.end() && it->second == c) S().byVm.erase(it);
             }
-            closesocket(c->sock);
+            c->Close();
             Log(L"agent disconnected: " + c->vm);
         }
 
@@ -269,15 +299,11 @@ namespace hyprv::app::guest
                     closesocket(s);
                     continue;
                 }
-                size_t count = 0;
-                {
-                    std::lock_guard<std::mutex> lk(S().lock);
-                    count = S().byVm.size();
-                }
-                if (count >= kMaxConnections) { closesocket(s); continue; }
+                if (g_connThreads.load() >= static_cast<int>(kMaxConnections)) { closesocket(s); continue; }
                 auto c = std::make_shared<Connection>();
                 c->sock = s;
                 c->vm = loop ? std::wstring(L"loopback") : NormalizeGuid(GuidToString(peer.VmId));
+                ++g_connThreads;
                 std::thread(ConnectionMain, c).detach();
             }
         }
@@ -371,7 +397,7 @@ namespace hyprv::app::guest
         S().listener = INVALID_SOCKET;
         {
             std::lock_guard<std::mutex> lk(S().lock);
-            for (auto& [vm, c] : S().byVm) shutdown(c->sock, SD_BOTH);
+            for (auto& [vm, c] : S().byVm) c->Shutdown();
         }
         if (S().wnd) PostMessageW(S().wnd, WM_CLOSE, 0, 0);
         if (S().acceptThread.joinable()) S().acceptThread.join();

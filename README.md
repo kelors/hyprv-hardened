@@ -42,10 +42,11 @@ during a full review of the code. See the [CHANGELOG](CHANGELOG.md) for details.
   identified cases, the settings dialog no longer replays changes.
 - **Copy and paste with any Windows VM (HyprV guest tools):** like VMware Tools or VirtualBox
   Guest Additions, a small agent in the VM shares the clipboard (text) with the host, both ways,
-  over a Hyper-V socket (no network). Works in basic sessions too, on Windows 10 / Server 2016
-  or later guests of any edition (Home included). Ticked by default when creating a VM, which
-  inserts the `HYPRV_TOOLS` disc; run `HyprV-Guest-Tools-Setup.exe` from it once in the VM.
-  The host clipboard only goes to the VM whose tab you are using.
+  over a Hyper-V socket (no network). Works in basic sessions too; Windows 10 / Server 2016 or
+  later guests (Microsoft lists no edition restriction for Hyper-V sockets). Ticked by default
+  when creating a VM, which inserts the `HYPRV_TOOLS` disc; run `HyprV-Guest-Tools-Setup.exe`
+  from it once in the VM. The host clipboard only goes to the VM whose tab you are using.
+  Text only for now.
 - **Added:** French interface, VM cloning (full or linked, VMware / VirtualBox style),
   automatic folders for new VMs (`<location>\<name>\Disks`), keep running in the
   notification area, in-app updates (installed version).
@@ -66,6 +67,8 @@ during a full review of the code. See the [CHANGELOG](CHANGELOG.md) for details.
 1. Download **[HyprV-Hardnd-x64.zip](https://github.com/kelors/hyprv-hardened/releases/latest/download/HyprV-Hardnd-x64.zip)**.
 2. Right-click the zip → **Properties** → tick **Unblock** → OK, then extract it.
 3. Run `HyprV Hardnd.exe`.
+4. *(For clipboard sharing with VMs)* run it once as administrator: it registers the Hyper-V
+   socket service the guest tools use (the installer does this for you).
 
 If your account isn't in "Hyper-V Administrators", hyprv asks for administrator rights (UAC).
 
@@ -87,8 +90,10 @@ don't have this feature: install 1.5.0 manually once.
 
 - **Largely AI-generated code.** The upstream author describes hyprv as "~100% AI-generated"
   and mostly unreviewed. This fork was fully reviewed and fixed, also with the help of an AI
-  (Claude). It builds and passes a startup test, but it has not been exhaustively tested.
-  **Try it on unimportant VMs first.**
+  (Claude). Each build runs automated tests on a real Hyper-V host (startup in English and
+  French, creating and cloning VMs, tabs, clipboard over RDP and over the guest tools channel,
+  installer upgrade), but no automated test replaces real-world use, and the guest tools
+  haven't been tested inside a real guest by the CI. **Try it on unimportant VMs first.**
 - **Unsigned:** Windows SmartScreen may warn ("Windows protected your PC" / "Unknown
   publisher"). Check the SHA-256 hash before running it.
 - **Administrator rights:** Hyper-V's WMI API only answers administrators and members of
@@ -132,10 +137,11 @@ les bugs trouvés lors d'une relecture complète du code. Le détail est dans le
 - **Copier-coller avec n'importe quelle VM Windows (outils invité HyprV) :** comme les VMware
   Tools ou les Additions invité VirtualBox, un petit agent dans la VM partage le presse-papiers
   (texte) avec l'hôte, dans les deux sens, par un socket Hyper-V (sans réseau). Fonctionne aussi
-  en session de base, avec les invités Windows 10 / Server 2016 ou plus récents de toute édition
-  (Famille comprise). Coché par défaut à la création d'une VM, ce qui insère le disque
-  `HYPRV_TOOLS` : lancez-y une fois `HyprV-Guest-Tools-Setup.exe` dans la VM. Le presse-papiers
-  de l'hôte ne va qu'à la VM dont l'onglet est utilisé.
+  en session de base, avec les invités Windows 10 / Server 2016 ou plus récents (Microsoft
+  n'indique pas de restriction d'édition pour les sockets Hyper-V). Coché par défaut à la
+  création d'une VM, ce qui insère le disque `HYPRV_TOOLS` : lancez-y une fois
+  `HyprV-Guest-Tools-Setup.exe` dans la VM. Le presse-papiers de l'hôte ne va qu'à la VM dont
+  l'onglet est utilisé. Texte seulement pour l'instant.
 - **Ajouts :** interface en français, clonage de VM (complet ou lié, comme VMware /
   VirtualBox), dossiers automatiques pour les nouvelles VM (`<emplacement>\<nom>\Disks`),
   fonctionnement en arrière-plan dans la zone de notification, mises à jour depuis l'appli
@@ -157,6 +163,8 @@ les bugs trouvés lors d'une relecture complète du code. Le détail est dans le
 1. Télécharge **[HyprV-Hardnd-x64.zip](https://github.com/kelors/hyprv-hardened/releases/latest/download/HyprV-Hardnd-x64.zip)**.
 2. Clic droit sur le zip → **Propriétés** → coche **Débloquer** → OK, puis décompresse-le.
 3. Lance `HyprV Hardnd.exe`.
+4. *(Pour le copier-coller avec les VM)* lance-le une fois en administrateur : il enregistre le
+   service de socket Hyper-V utilisé par les outils invité (l'installeur le fait pour toi).
 
 Si ton compte n'est pas dans « Administrateurs Hyper-V », hyprv demande les droits
 administrateur (UAC).
@@ -181,8 +189,12 @@ fonction : installe la 1.5.0 à la main une fois.
 
 - **Code en grande partie généré par IA.** Le projet d'origine est, selon son auteur,
   « ~100 % généré par IA » et en majorité non relu. Ce fork a été relu en entier et corrigé,
-  également avec l'aide d'une IA (Claude). Il a été compilé et testé au démarrage, mais pas
-  testé de façon exhaustive. **Teste-le d'abord sur des VM sans importance.**
+  également avec l'aide d'une IA (Claude). Chaque compilation passe des tests automatiques sur
+  un vrai hôte Hyper-V (démarrage en anglais et en français, création et clonage de VM,
+  onglets, presse-papiers par RDP et par le canal des outils invité, mise à jour par
+  l'installeur), mais aucun test automatique ne remplace l'usage réel, et les outils invité
+  n'ont pas été testés dans un vrai invité par le CI. **Teste-le d'abord sur des VM sans
+  importance.**
 - **Non signé :** Windows SmartScreen peut afficher « Windows a protégé votre ordinateur » ou
   « Éditeur inconnu ». Vérifie l'empreinte SHA-256 avant de l'exécuter.
 - **Droits administrateur :** l'API Hyper-V (WMI) ne répond qu'aux administrateurs et aux

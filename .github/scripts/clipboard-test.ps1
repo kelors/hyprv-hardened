@@ -15,6 +15,14 @@ param(
 )
 $ErrorActionPreference = 'Continue'
 Add-Type -AssemblyName System.Drawing, System.Windows.Forms, UIAutomationClient, UIAutomationTypes
+Add-Type @"
+using System; using System.Runtime.InteropServices;
+public static class ClipW32 {
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] public static extern void mouse_event(int f, int x, int y, int d, int e);
+}
+"@
 
 $user = 'hvclip'
 $work = 'C:\HVClip'
@@ -106,13 +114,18 @@ try {
         (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ProcessIdProperty, $p.Id)))
     $connect = $null
     if ($appWin) {
-        $connect = $appWin.FindFirst([System.Windows.Automation.TreeScope]::Descendants,
-            (New-Object System.Windows.Automation.AndCondition(
-                (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::NameProperty, 'Connect')),
-                (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button)))))
+        # Any element named "Connect" (the button's text); click its centre.
+        $all = $appWin.FindAll([System.Windows.Automation.TreeScope]::Descendants,
+            (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::NameProperty, 'Connect')))
+        foreach ($e in $all) { if ($e.Current.BoundingRectangle.Width -gt 0) { $connect = $e } }
     }
-    if ($connect) { $connect.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Write-Host "CLIP $Label clicked Connect" }
-    else { Write-Host "CLIP $Label no Connect button found" }
+    if ($connect) {
+        $rc = $connect.Current.BoundingRectangle
+        [ClipW32]::SetForegroundWindow([IntPtr]$appWin.Current.NativeWindowHandle) | Out-Null
+        [ClipW32]::SetCursorPos([int]($rc.X + $rc.Width / 2), [int]($rc.Y + $rc.Height / 2)) | Out-Null
+        [ClipW32]::mouse_event(0x0002, 0, 0, 0, 0); [ClipW32]::mouse_event(0x0004, 0, 0, 0, 0)
+        Write-Host "CLIP $Label clicked Connect ($($connect.Current.ControlType.ProgrammaticName))"
+    } else { Write-Host "CLIP $Label no Connect element found" }
     $deadline = (Get-Date).AddSeconds(150)
     $sessionUp = $false
     while ((Get-Date) -lt $deadline) {

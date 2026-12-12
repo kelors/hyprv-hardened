@@ -172,7 +172,7 @@ jobs:
           $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
           New-Item -ItemType Directory -Force guest-build, guest-disc | Out-Null
           # Agent: static CRT, no dependencies (runs in any Windows 10+ guest).
-          cmd /c "`"$vs\VC\Auxiliary\Build\vcvars64.bat`" >nul && cl /nologo /std:c++20 /EHsc /W4 /O2 /MT /DUNICODE /D_UNICODE /I src\shared src\guestagent\agent.cpp /Fo:guest-build\ /Fe:guest-build\hyprv-guest-agent.exe /link /SUBSYSTEM:WINDOWS"
+          cmd /c "`"$vs\VC\Auxiliary\Build\vcvars64.bat`" >nul && rc /nologo /fo guest-build\agent.res src\guestagent\agent.rc && cl /nologo /std:c++20 /EHsc /W4 /O2 /MT /DUNICODE /D_UNICODE /I src\shared src\guestagent\agent.cpp guest-build\agent.res /Fo:guest-build\ /Fe:guest-build\hyprv-guest-agent.exe /link /SUBSYSTEM:WINDOWS"
           if ($LASTEXITCODE -ne 0) { throw "agent build failed" }
           # Channel test program: links the app's own GuestBridge.cpp.
           cmd /c "`"$vs\VC\Auxiliary\Build\vcvars64.bat`" >nul && cl /nologo /std:c++20 /EHsc /W4 /DUNICODE /D_UNICODE /I src\shared /I src\app\guest tests\guest_channel_test.cpp src\app\guest\GuestBridge.cpp /Fo:guest-build\ /Fe:guest-build\guest_channel_test.exe"

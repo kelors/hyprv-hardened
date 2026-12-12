@@ -5,9 +5,9 @@
 //   A. the real guest agent (hyprv-guest-agent.exe --loopback) vs a raw host
 //   B. the real host bridge (GuestBridge.cpp, as linked in the app) vs a raw agent
 // Usage: guest_channel_test.exe <path to hyprv-guest-agent.exe>
-#include <initguid.h>
+#include "GuestChannel.h"   // winsock2.h + windows.h first
+#include <initguid.h>         // define the HV_GUID_* constants of hvsocket.h here
 #include <hvsocket.h>
-#include "GuestChannel.h"
 #include "GuestBridge.h"
 
 #include <atomic>

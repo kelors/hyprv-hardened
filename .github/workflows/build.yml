@@ -201,7 +201,12 @@ jobs:
           $iso = "dist\HyprV Hardnd\HyprV-Guest-Tools.iso"
           [IsoWriter]::Write($img.ImageStream, (Join-Path $PWD $iso), $img.BlockSize, $img.TotalBlocks)
           $m = Mount-DiskImage -ImagePath (Resolve-Path $iso).Path -PassThru
-          $vol = $m | Get-Volume
+          # The drive letter can take a moment to be assigned after mounting.
+          $vol = $null
+          for ($i = 0; $i -lt 30 -and -not ($vol -and $vol.DriveLetter); $i++) {
+            Start-Sleep -Milliseconds 500
+            $vol = Get-DiskImage -ImagePath (Resolve-Path $iso).Path | Get-Volume
+          }
           $files = Get-ChildItem "$($vol.DriveLetter):\" -Name
           Write-Host "Disc label=$($vol.FileSystemLabel) files=$($files -join ', ')"
           Dismount-DiskImage -ImagePath (Resolve-Path $iso).Path | Out-Null

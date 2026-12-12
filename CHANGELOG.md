@@ -3,6 +3,15 @@
 All notable changes of this fork compared with upstream
 [jxy-s/hyprv](https://github.com/jxy-s/hyprv) (based on upstream commit `26ffce7`).
 
+## [Unreleased]
+
+### Changed
+- **Logo: the two back windows are opaque.** They were semi-transparent glass, so their grey
+  depended on what was behind them: the three greys (dark, mid, light) showed on a light
+  background but merged into one dark grey on a dark one (GitHub's dark theme, dark taskbar).
+  Their greys are now fixed, the same on every background: app icon, README image, repository
+  image and profile picture.
+
 ## [v1.9.4-hardened] - 2026-12-12
 
 A clean base before feedback-driven fixes: logo finished, full review, fixes below. (The

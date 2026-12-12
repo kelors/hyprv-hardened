@@ -3,6 +3,26 @@
 All notable changes of this fork compared with upstream
 [jxy-s/hyprv](https://github.com/jxy-s/hyprv) (based on upstream commit `26ffce7`).
 
+## [v1.8.2-hardened] - 2026-12-12
+
+### Changed
+- **The machine tab (the host's name) can no longer be closed** in the main window: no close
+  button, it can't be dragged to another window, and opening a VM from it opens the VM in a new
+  tab next to it. So closing the last VM tab no longer quits the app. Extra home tabs opened
+  with **+** can still be closed. If a restored session only had VM tabs, the machine tab is
+  added back in first position.
+
+### Fixes
+- Deleting a checkpoint that a linked clone was made from now warns and names the clones it
+  would break (until now only the automatic "Linked clone base - …" checkpoints did). Detected
+  from the notes HyprV Hardnd writes on its linked clones, so a renamed source VM or checkpoint
+  isn't detected.
+- Update: the downloaded installer is locked against changes from its SHA-256 check until the
+  app quits, so it can't be swapped in the temporary folder before the elevated launch.
+- Clone: a name containing `*`, `?`, `[` or `]` is compared exactly (it was treated as a
+  wildcard pattern when checking for duplicates).
+- French interface: "Generation 1" was not translated in the New VM dialog.
+
 ## [v1.8.1-hardened] - 2026-12-12
 
 ### Changed

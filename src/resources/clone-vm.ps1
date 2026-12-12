@@ -34,7 +34,8 @@ try {
     $src = Get-VM -Id ([guid]$o.sourceId)
     $name = ([string]$o.name).Trim()
     if (-not $name) { throw 'NAME_EMPTY' }
-    if (Get-VM -Name $name -ErrorAction SilentlyContinue) { throw 'NAME_EXISTS' }
+    # Exact comparison: Get-VM -Name treats * ? [ ] as wildcards.
+    if (@(Get-VM | Where-Object { $_.Name -eq $name }).Count -gt 0) { throw 'NAME_EXISTS' }
 
     $snap = $null
     if ($o.snapshotId) {

@@ -626,6 +626,7 @@
 { L"REMOTE HOSTS", L"HÔTES DISTANTS" },
 { L"Add remote host", L"Ajouter un hôte distant" },
 { L"No saved hosts yet. Add a machine to connect to it over RDP.", L"Aucun hôte enregistré. Ajoutez une machine pour vous y connecter en RDP." },
+{ L"Generation 1", L"Génération 1" },
 { L"Linked clones based on a checkpoint of this VM (possibly one of this subtree): ", L"Clones liés basés sur un point de contrôle de cette VM (peut-être de cette arborescence) : " },
 { L"Linked clones based on this checkpoint: ", L"Clones liés basés sur ce point de contrôle : " },
 { L"Deleting it merges its disk and breaks them (they won't start any more).", L"Le supprimer fusionne son disque et les casse (ils ne démarreront plus)." },

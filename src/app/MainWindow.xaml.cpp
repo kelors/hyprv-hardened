@@ -715,6 +715,7 @@ namespace winrt::hyprv_app::implementation
                 HyprvAppLog(L"[main] OnActivated: no tabs restored, opening welcome");
                 OpenWelcomeTab();
             }
+            EnsureHostTab();   // restored VM tabs only -> add the host tab first
             // HyprV Hardnd: background update check, a few seconds after
             // startup so it doesn't compete with the first Hyper-V queries.
             if (m_uiQueue && hyprv::app::settings::Settings::Instance().CheckForUpdates())
@@ -960,6 +961,7 @@ namespace winrt::hyprv_app::implementation
 
     void MainWindow::PersistOpenTabs()
     {
+        UpdateHostTabClosable();   // HyprV Hardnd: after every strip change
         // Only the primary persists the open-tabs list — it's a single global
         // Settings blob, so a secondary (torn-off) window writing it would
         // corrupt the primary's restore. Torn-off windows are not session-
@@ -1850,6 +1852,13 @@ namespace winrt::hyprv_app::implementation
         // window is created; placement is decided on release.
         g_dragItem = TabUnderCursor();
         if (!g_dragItem) g_dragItem = args.Tab();   // fallback
+        if (IsProtectedHostTab(g_dragItem))
+        {
+            // HyprV Hardnd: the main window's host tab stays where it is.
+            args.Cancel(true);
+            g_dragItem = nullptr;
+            return;
+        }
         args.Data().Properties().Insert(L"hyprvTab", winrt::box_value(true));
         args.Data().RequestedOperation(
             winrt::Windows::ApplicationModel::DataTransfer::DataPackageOperation::Move);
@@ -2438,12 +2447,72 @@ namespace winrt::hyprv_app::implementation
         }
     }
 
+    bool MainWindow::IsProtectedHostTab(Microsoft::UI::Xaml::Controls::TabViewItem const& item)
+    {
+        if (!m_isPrimary || !item || !item.Tag().try_as<winrt::hyprv_app::WelcomePage>())
+            return false;
+        auto tv = tabView();
+        if (!tv) return false;
+        uint32_t hostTabs = 0;
+        for (uint32_t i = 0; i < tv.TabItems().Size(); ++i)
+        {
+            auto ti = tv.TabItems().GetAt(i).try_as<Microsoft::UI::Xaml::Controls::TabViewItem>();
+            if (ti && ti.Tag().try_as<winrt::hyprv_app::WelcomePage>()) ++hostTabs;
+        }
+        return hostTabs <= 1;
+    }
+
+    void MainWindow::UpdateHostTabClosable()
+    {
+        auto tv = tabView();
+        if (!tv) return;
+        for (uint32_t i = 0; i < tv.TabItems().Size(); ++i)
+        {
+            auto ti = tv.TabItems().GetAt(i).try_as<Microsoft::UI::Xaml::Controls::TabViewItem>();
+            if (!ti || !ti.Tag().try_as<winrt::hyprv_app::WelcomePage>()) continue;
+            const bool closable = !IsProtectedHostTab(ti);
+            if (ti.IsClosable() != closable) ti.IsClosable(closable);
+        }
+    }
+
+    void MainWindow::EnsureHostTab()
+    {
+        auto tv = tabView();
+        if (!m_isPrimary || !tv) return;
+        for (uint32_t i = 0; i < tv.TabItems().Size(); ++i)
+        {
+            auto ti = tv.TabItems().GetAt(i).try_as<Microsoft::UI::Xaml::Controls::TabViewItem>();
+            if (ti && ti.Tag().try_as<winrt::hyprv_app::WelcomePage>()) { UpdateHostTabClosable(); return; }
+        }
+        // No host tab (session restored with VM tabs only): add one in first
+        // position and keep the restored selection.
+        auto selected = tv.SelectedItem();
+        OpenWelcomeTab();
+        const uint32_t last = tv.TabItems().Size() - 1;
+        auto host = tv.TabItems().GetAt(last);
+        if (last > 0)
+        {
+            tv.TabItems().RemoveAt(last);
+            tv.TabItems().InsertAt(0, host);
+        }
+        if (selected) tv.SelectedItem(selected);
+        PersistOpenTabs();
+        HyprvAppLog(L"[main] host tab added in first position");
+    }
+
     void MainWindow::CloseTabItem(
         Microsoft::UI::Xaml::Controls::TabViewItem const& item)
     {
         if (!item) return;
         auto tv = tabView();
         if (!tv) return;
+        if (IsProtectedHostTab(item))
+        {
+            // Covers the close button, middle click, keyboard and the welcome
+            // page's replace-on-open (the VM tab opens next to it instead).
+            HyprvAppLog(L"[main] host tab kept (last one of the main window)");
+            return;
+        }
 
         // Capture the closed-tab type BEFORE teardown — Tag is cleared
         // mid-method and the post-removal "what spawned next?" decision

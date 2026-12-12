@@ -626,6 +626,7 @@
 { L"REMOTE HOSTS", L"HÔTES DISTANTS" },
 { L"Add remote host", L"Ajouter un hôte distant" },
 { L"No saved hosts yet. Add a machine to connect to it over RDP.", L"Aucun hôte enregistré. Ajoutez une machine pour vous y connecter en RDP." },
+{ L"Opening a VM or remote host from an additional home tab (opened with +) opens it in a new tab and leaves that home tab open, instead of replacing it. The main window's own home tab is always kept.", L"Ouvrir une VM ou un hôte distant depuis un onglet d'accueil supplémentaire (ouvert avec +) l'ouvre dans un nouvel onglet et laisse cet onglet d'accueil ouvert, au lieu de le remplacer. L'onglet d'accueil de la fenêtre principale est toujours conservé." },
 { L"Store in", L"Stocker dans" },
 { L"VM folder", L"Dossier de la VM" },
 { L"Disk file", L"Fichier disque" },

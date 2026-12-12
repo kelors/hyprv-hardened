@@ -435,8 +435,9 @@ namespace winrt::hyprv_app::implementation
 
             auto keepHomeRow = MakeToggleRow(
                 TR(L"Keep the home tab open when opening a session"),
-                TR(L"Opening a VM or remote host from the home screen opens it in a "
-                L"new tab and leaves the home tab open, instead of replacing it."),
+                TR(L"Opening a VM or remote host from an additional home tab (opened with +) "
+                L"opens it in a new tab and leaves that home tab open, instead of replacing it. "
+                L"The main window's own home tab is always kept."),
                 s.KeepHomeTabOpen(),
                 [](bool on) {
                     hyprv::app::settings::Settings::Instance().SetKeepHomeTabOpen(on);

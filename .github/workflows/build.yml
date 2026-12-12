@@ -446,6 +446,29 @@ jobs:
               if ($sj -notmatch 'newVmLocation') { Write-Host "NEWVM warn: newVmLocation not saved yet" } else { Write-Host "NEWVM location remembered" }
               Write-Host "NEWVM OK"
             } catch { Write-Host "NEWVM FAILED: $_"; Get-Content "$env:LOCALAPPDATA\hyprv\hyprv.log" -Tail 30 -ErrorAction SilentlyContinue }
+            # Host tab: no close button; closing the last VM tab must not close the app.
+            try {
+              $cbCond = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::AutomationIdProperty, "CloseButton")
+              $tiCond = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::TabItem)
+              $tabs = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, $tiCond)
+              foreach ($t in $tabs) {
+                $n = @($t.FindAll([System.Windows.Automation.TreeScope]::Descendants, $cbCond)).Count
+                Write-Host "TABS '$($t.Current.Name)' closeButtons=$n"
+              }
+              $vmTab = $tabs | Where-Object { $_.Current.Name -like '*Lab VM*' } | Select-Object -First 1
+              if (-not $vmTab) { throw "Lab VM tab not found" }
+              $host1 = $tabs | Where-Object { $_.Current.Name -eq 'HYPERV-LAB' } | Select-Object -First 1
+              if (-not $host1) { throw "host tab not found" }
+              if (@($host1.FindAll([System.Windows.Automation.TreeScope]::Descendants, $cbCond)).Count -ne 0) { throw "host tab still has a close button" }
+              $cb = $vmTab.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $cbCond)
+              $cb.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+              Start-Sleep -Seconds 4
+              if ($p.HasExited) { throw "the app closed" }
+              $left = @($root.FindAll([System.Windows.Automation.TreeScope]::Descendants, $tiCond) | ForEach-Object { $_.Current.Name })
+              Write-Host "TABS after closing the VM tab: $($left -join ', ')"
+              if ($left -notcontains 'HYPERV-LAB' -or ($left | Where-Object { $_ -like '*Lab VM*' })) { throw "unexpected tabs" }
+              Write-Host "TABS OK"
+            } catch { Write-Host "TABS FAILED: $_"; Get-Content "$env:LOCALAPPDATA\hyprv\hyprv.log" -Tail 15 -ErrorAction SilentlyContinue }
             try { Get-VM -Name "Lab VM" -ErrorAction Stop | Remove-VM -Force } catch {}
             Stop-Process -Id $p.Id -Force
           } finally {

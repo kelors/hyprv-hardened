@@ -875,7 +875,8 @@ namespace winrt::hyprv_app::implementation
         const bool keepHome =
             hyprv::app::settings::Settings::Instance().KeepHomeTabOpen();
 
-        if (m_tabItem && !keepHome)
+        // HyprV Hardnd: the main window's last host tab is never replaced.
+        if (m_tabItem && !keepHome && !win->IsProtectedHostTab(m_tabItem))
         {
             // Replace-on-open: hand the open + close + force-reselect dance
             // to MainWindow::ReplaceTabWith. Defer to the next dispatcher
@@ -929,7 +930,8 @@ namespace winrt::hyprv_app::implementation
         const bool keepHome =
             hyprv::app::settings::Settings::Instance().KeepHomeTabOpen();
 
-        if (m_tabItem && !keepHome)
+        // HyprV Hardnd: the main window's last host tab is never replaced.
+        if (m_tabItem && !keepHome && !win->IsProtectedHostTab(m_tabItem))
         {
             auto tab = m_tabItem;
             m_tabItem = nullptr;

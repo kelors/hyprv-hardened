@@ -194,6 +194,8 @@ namespace winrt::hyprv_app::implementation
         // with WinUI TabView's deferred SelectionChanged dispatch — lives
         // in one place. Idempotent for an already-open VM (focuses
         // existing tab, then closes the welcome tab).
+        // HyprV Hardnd: true for the main window's last host tab (never closed).
+        bool IsProtectedHostTab(Microsoft::UI::Xaml::Controls::TabViewItem const& item);
         void ReplaceTabWith(Microsoft::UI::Xaml::Controls::TabViewItem const& toClose,
                             hstring const& vmGuid, hstring const& displayName);
         // Remote-host sibling of ReplaceTabWith — opens (or focuses) the host tab,
@@ -228,6 +230,12 @@ namespace winrt::hyprv_app::implementation
         // the same restorable state. Cheap: SetOpenTabs is a no-op if
         // nothing changed.
         void PersistOpenTabs();
+        // HyprV Hardnd: the main window always keeps one host ("machine") tab.
+        // That last host tab has no close button, can't be dragged out, and
+        // closing / replacing it is refused — so closing the last VM tab no
+        // longer closes the app, and the host tab is always there.
+        void UpdateHostTabClosable();
+        void EnsureHostTab();
 
         // Rebuild the tab strip from Settings::OpenTabs(). Called from
         // OnActivated after VMManager is constructed (so VM lookups

@@ -576,6 +576,30 @@ jobs:
               $after = @($root.FindAll([System.Windows.Automation.TreeScope]::Descendants, $tiCond) | ForEach-Object { $_.Current.Name })
               Write-Host "RAIL tabs after one click: $($after -join ', ')"
               if ($after | Where-Object { $_ -like '*Windows 11 (example)*' }) { Write-Host "RAIL single click OK" } else { Write-Host "RAIL single click FAILED" }
+              # Narrow the left panel to its minimum: the title must read "VM".
+              $spl = $root.FindFirst([System.Windows.Automation.TreeScope]::Descendants,
+                (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::AutomationIdProperty, "railSplitter")))
+              if ($spl) {
+                $sr = $spl.Current.BoundingRectangle
+                $sx = [int]($sr.X + $sr.Width / 2); $sy = [int]($sr.Y + $sr.Height / 2)
+                [W32b]::SetCursorPos($sx, $sy) | Out-Null; [W32b]::mouse_event(0x0002, 0, 0, 0, 0)
+                for ($k = 1; $k -le 10; $k++) { [W32b]::SetCursorPos($sx - 30 * $k, $sy) | Out-Null; Start-Sleep -Milliseconds 50 }
+                [W32b]::mouse_event(0x0004, 0, 0, 0, 0)
+                Start-Sleep -Seconds 1
+                $hdr = $root.FindFirst([System.Windows.Automation.TreeScope]::Descendants,
+                  (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::NameProperty, "VM")))
+                Write-Host "RAIL narrow title: $(if ($hdr) { 'VM found' } else { 'VM not found' })"
+                [W32b]::SetCursorPos(5, 5) | Out-Null
+                $bmp = New-Object System.Drawing.Bitmap $w, $hh
+                $g = [System.Drawing.Graphics]::FromImage($bmp)
+                $g.CopyFromScreen($r.L, $r.T, 0, 0, (New-Object System.Drawing.Size $w, $hh))
+                $bmp.Save("screenshots\narrow-rail.png", [System.Drawing.Imaging.ImageFormat]::Png)
+                $g.Dispose(); $bmp.Dispose()
+                $b64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes("screenshots\narrow-rail.png"))
+                Write-Host "PNGBEGIN narrow-rail"
+                for ($i = 0; $i -lt $b64.Length; $i += 4000) { Write-Host ("PNG " + $b64.Substring($i, [Math]::Min(4000, $b64.Length - $i))) }
+                Write-Host "PNGEND narrow-rail"
+              } else { Write-Host "RAIL splitter not found" }
             } catch { Write-Host "TABS FAILED: $_"; Get-Content "$env:LOCALAPPDATA\hyprv\hyprv.log" -Tail 15 -ErrorAction SilentlyContinue }
             try { Get-VM -Name "Lab VM" -ErrorAction Stop | Remove-VM -Force } catch {}
             try { Remove-VMSwitch -Name "Lab's switch" -Force -ErrorAction Stop } catch {}

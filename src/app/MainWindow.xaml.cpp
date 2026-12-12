@@ -3547,8 +3547,10 @@ namespace winrt::hyprv_app::implementation
         probe.Text(winrt::hstring{ full });
         probe.FontSize(ex.FontSize());
         probe.Measure({ std::numeric_limits<float>::infinity(), std::numeric_limits<float>::infinity() });
-        // Header padding (8 + 8), chevron button (24) and a little air.
-        const double available = e.NewSize().Width - 16.0 - 24.0 - 12.0;
+        // Header padding (8 + 8), chevron button and its margins, borders:
+        // ~72 DIP that the title can't use (generous on purpose: switching to
+        // "VM" a bit early beats a truncated "Virtual Machi...").
+        const double available = e.NewSize().Width - 72.0;
         const std::wstring want = probe.DesiredSize().Width <= available ? full : std::wstring{ L"VM" };
         auto current = winrt::unbox_value_or<winrt::hstring>(ex.Header(), L"");
         if (std::wstring{ current } != want) ex.Header(winrt::box_value(winrt::hstring{ want }));

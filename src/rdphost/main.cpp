@@ -11,6 +11,7 @@
 #include <atlcom.h>
 #include <atlhost.h>
 
+#include <ole2.h>   // OleInitialize (clipboard redirection)
 #include <cstdarg>
 #include <cstdio>
 #include <deque>
@@ -256,7 +257,20 @@ int APIENTRY wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR cmdLine, int)
     // below). Pre-handshake messages route to OutputDebugString.
     HyprvLog(L"[main] pid=%lu starting", GetCurrentProcessId());
 
-    if (FAILED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED))) return 1;
+    // HyprV Hardnd: OleInitialize, not just CoInitializeEx(STA). mstscax's
+    // clipboard redirection uses the OLE clipboard (OleSetClipboard /
+    // OleGetClipboard), which returns CO_E_NOTINITIALIZED on a thread that
+    // only called CoInitializeEx — copy/paste between the host and the VM
+    // then fails in both directions. Microsoft: "Applications that use the
+    // following functionality must call OleInitialize: Clipboard, Drag and
+    // Drop, OLE, In-place activation". WinForms/WPF hosts of mstscax (e.g.
+    // VMPlex) get this for free; this plain Win32 host has to do it itself.
+    // OleInitialize also makes the thread a single-threaded apartment.
+    {
+        const HRESULT oleHr = OleInitialize(nullptr);
+        HyprvLog(L"[main] OleInitialize hr=0x%08lx", oleHr);
+        if (FAILED(oleHr)) return 1;
+    }
     if (!AtlAxWinInit()) return 2;
 
     const auto pipeId = ParsePipeArg(cmdLine);
@@ -368,6 +382,6 @@ int APIENTRY wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR cmdLine, int)
     ipc.Stop();
     g_host = nullptr;
     if (g_top) { DestroyWindow(g_top); g_top = nullptr; }
-    CoUninitialize();
+    OleUninitialize();
     return 0;
 }

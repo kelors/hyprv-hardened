@@ -256,6 +256,23 @@ jobs:
           } catch { Write-Host "UI automation failed: $_" }
           Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
 
+      - name: Clipboard test (real RDP session, both directions; published release vs this build)
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          # Published release first (expected to show the bug if it is in the client), then this build.
+          $rel = "$env:RUNNER_TEMP\clip-release"
+          try {
+            $tag = (Invoke-RestMethod "https://api.github.com/repos/${{ github.repository }}/releases" -Headers @{ Authorization = "Bearer ${{ github.token }}" } |
+                    Where-Object { $_.assets.name -contains 'HyprV-Hardnd-x64.zip' } | Select-Object -First 1).tag_name
+            Invoke-WebRequest "https://github.com/${{ github.repository }}/releases/download/$tag/HyprV-Hardnd-x64.zip" -OutFile "$rel.zip"
+            Expand-Archive "$rel.zip" $rel -Force
+            $oldExe = (Get-ChildItem $rel -Recurse -Filter 'HyprV Hardnd.exe' | Select-Object -First 1).FullName
+            Write-Host "CLIP published release: $tag ($oldExe)"
+            & .github\scripts\clipboard-test.ps1 -AppExe $oldExe -Label release
+          } catch { Write-Host "CLIP release run skipped: $_" }
+          & .github\scripts\clipboard-test.ps1 -AppExe "$PWD\dist\HyprV Hardnd\HyprV Hardnd.exe" -Label build
+
       - name: README screenshot (dark theme, panels open, sample VM)
         continue-on-error: true
         shell: pwsh

@@ -577,11 +577,13 @@ jobs:
               Write-Host "RAIL tabs after one click: $($after -join ', ')"
               if ($after | Where-Object { $_ -like '*Windows 11 (example)*' }) { Write-Host "RAIL single click OK" } else { Write-Host "RAIL single click FAILED" }
               # Narrow the left panel to its minimum: the title must read "VM".
+              # The splitter (a Border) has no UI Automation peer: it sits just right of the
+              # "Virtual Machines" expander (4 DIP margin, then the 6 DIP grab strip).
               $spl = $root.FindFirst([System.Windows.Automation.TreeScope]::Descendants,
-                (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::AutomationIdProperty, "railSplitter")))
+                (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::AutomationIdProperty, "railVmExpander")))
               if ($spl) {
                 $sr = $spl.Current.BoundingRectangle
-                $sx = [int]($sr.X + $sr.Width / 2); $sy = [int]($sr.Y + $sr.Height / 2)
+                $sx = [int]($sr.Right + 7); $sy = [int]($sr.Y + 300)
                 [W32b]::SetCursorPos($sx, $sy) | Out-Null; [W32b]::mouse_event(0x0002, 0, 0, 0, 0)
                 for ($k = 1; $k -le 10; $k++) { [W32b]::SetCursorPos($sx - 30 * $k, $sy) | Out-Null; Start-Sleep -Milliseconds 50 }
                 [W32b]::mouse_event(0x0004, 0, 0, 0, 0)

@@ -3,6 +3,15 @@
 All notable changes of this fork compared with upstream
 [jxy-s/hyprv](https://github.com/jxy-s/hyprv) (based on upstream commit `26ffce7`).
 
+## [v1.9.1-hardened] - 2026-12-12
+
+### Changed
+- **New logo, readable at small sizes:** stacked glass windows (several VMs) in graphite, with a
+  white H and a lime status light on the front one, in the style of Windows 11 system icons. The
+  previous logo's details turned into a blur in the taskbar and with small icons. The icon file
+  has its own render for every size (16 to 256 px); at 32 px and below it keeps 2 windows instead
+  of 3 and drops the light, so the H stays sharp. An original design.
+
 ## [v1.9.0-hardened] - 2026-12-12
 
 ### Added — copy and paste with the VMs (HyprV guest tools)

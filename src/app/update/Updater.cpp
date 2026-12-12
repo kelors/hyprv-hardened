@@ -126,24 +126,36 @@ namespace hyprv::app::update
             return w;
         }
 
-        std::wstring Sha256OfFile(std::wstring const& path)
+        // HyprV Hardnd: the verified installer stays open without write/delete
+        // sharing from the hash until this process exits (it quits right after
+        // starting the installer), so nothing can swap the file in the temp
+        // folder between the checksum and the elevated launch — nor while the
+        // installer reads its own data from it.
+        HANDLE g_installerLock = INVALID_HANDLE_VALUE;
+        void ReleaseInstallerLock()
+        {
+            if (g_installerLock != INVALID_HANDLE_VALUE) CloseHandle(g_installerLock);
+            g_installerLock = INVALID_HANDLE_VALUE;
+        }
+
+        std::wstring Sha256OfHandle(HANDLE file)
         {
             BCRYPT_ALG_HANDLE alg = nullptr;
             BCRYPT_HASH_HANDLE hash = nullptr;
             std::wstring hex;
+            LARGE_INTEGER zero{};
+            if (!SetFilePointerEx(file, zero, nullptr, FILE_BEGIN)) return {};
             if (BCryptOpenAlgorithmProvider(&alg, BCRYPT_SHA256_ALGORITHM, nullptr, 0) != 0) return {};
             if (BCryptCreateHash(alg, &hash, nullptr, 0, nullptr, 0, 0) == 0)
             {
-                std::ifstream f(path, std::ios::binary);
                 std::vector<char> buf(1 << 16);
-                bool ok = f.good();
-                while (ok && f)
+                bool ok = true;
+                for (;;)
                 {
-                    f.read(buf.data(), static_cast<std::streamsize>(buf.size()));
-                    auto n = f.gcount();
-                    if (n > 0 && BCryptHashData(hash, reinterpret_cast<PUCHAR>(buf.data()),
-                                                static_cast<ULONG>(n), 0) != 0)
-                        ok = false;
+                    DWORD n = 0;
+                    if (!ReadFile(file, buf.data(), static_cast<DWORD>(buf.size()), &n, nullptr)) { ok = false; break; }
+                    if (n == 0) break;
+                    if (BCryptHashData(hash, reinterpret_cast<PUCHAR>(buf.data()), n, 0) != 0) { ok = false; break; }
                 }
                 UCHAR digest[32]{};
                 if (ok && BCryptFinishHash(hash, digest, sizeof(digest), 0) == 0)
@@ -267,6 +279,7 @@ namespace hyprv::app::update
         const std::wstring expected = hyprv::pure::Sha256ForFile(Utf8ToWide(sums), kSetupName);
         if (expected.empty()) { error = L"The installer's checksum is missing from SHA256SUMS.txt."; return std::nullopt; }
 
+        ReleaseInstallerLock();   // a previous attempt (e.g. UAC refused)
         // 2. Installer into a fresh temp folder.
         wchar_t tmp[MAX_PATH + 1]{};
         if (!GetTempPathW(MAX_PATH, tmp)) { error = L"No temporary folder."; return std::nullopt; }
@@ -285,16 +298,21 @@ namespace hyprv::app::update
                 }, error);
             if (!ok) return std::nullopt;
         }
-        // 3. Verify.
-        const std::wstring actual = Sha256OfFile(target.wstring());
+        // 3. Verify — through a handle that denies writes/deletes to others,
+        // kept open afterwards (see g_installerLock).
+        HANDLE lockH = CreateFileW(target.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr,
+                                   OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+        const std::wstring actual = lockH != INVALID_HANDLE_VALUE ? Sha256OfHandle(lockH) : std::wstring{};
         if (actual.empty() || actual != expected)
         {
+            if (lockH != INVALID_HANDLE_VALUE) CloseHandle(lockH);
             std::filesystem::remove(target, ec);
             error = L"The downloaded installer doesn't match its published SHA-256 checksum. "
                     L"It was deleted; nothing was installed.";
             HyprvAppLog(L"[update] hash mismatch expected=%s actual=%s", expected.c_str(), actual.c_str());
             return std::nullopt;
         }
+        g_installerLock = lockH;
         HyprvAppLog(L"[update] installer verified: %s", target.c_str());
         return target.wstring();
     }

@@ -4098,8 +4098,36 @@ namespace winrt::hyprv_app::implementation
               L"their parent rewires automatically.");
         // HyprV Hardnd: a "Linked clone base" checkpoint holds the disks of a
         // linked clone — always ask (a key the settings can't switch off) and say why.
-        const bool linkedBase = name.rfind(L"Linked clone base - ", 0) == 0;
-        if (linkedBase)
+        // Linked clones made by HyprV Hardnd say what they're based on in their
+        // notes: "Linked clone of <source> / <checkpoint> (date)." — find the
+        // ones that depend on this checkpoint (or, for a subtree, on any
+        // checkpoint of this VM, to stay on the safe side).
+        std::wstring dependents;
+        if (!name.empty())
+        {
+            auto& mgr = hyprv::app::vm::VMManager::Instance();
+            std::wstring srcName;
+            if (auto src = mgr.GetByGuid(vmGuid)) srcName = src->elementName;
+            if (!srcName.empty())
+            {
+                const std::wstring exact = L"Linked clone of " + srcName + L" / " + name + L" (";
+                const std::wstring any   = L"Linked clone of " + srcName + L" / ";
+                for (auto const& vm : mgr.GetAll())
+                {
+                    if (vm.notes.rfind(subtree ? any : exact, 0) != 0) continue;
+                    if (!dependents.empty()) dependents += L", ";
+                    dependents += vm.elementName;
+                }
+            }
+        }
+        const bool linkedBase = name.rfind(L"Linked clone base - ", 0) == 0 || !dependents.empty();
+        if (!dependents.empty())
+            body = std::wstring{ subtree
+                       ? TR(L"Linked clones based on a checkpoint of this VM (possibly one of this subtree): ")
+                       : TR(L"Linked clones based on this checkpoint: ") }
+                   + dependents + L".\n" + TR(L"Deleting it merges its disk and breaks them (they won't start any more).")
+                   + L"\n\n" + body;
+        else if (linkedBase)
             body = std::wstring{ TR(L"This checkpoint is the base of a linked clone. Deleting it merges its disk into the source VM and breaks that clone (it won't start any more).") }
                    + L"\n\n" + body;
         hyprv::app::ui::ConfirmAndAct(get_weak(),

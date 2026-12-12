@@ -109,7 +109,32 @@ static std::atomic<bool> g_sharing{ true };
 
 int wmain(int argc, wchar_t** argv)
 {
-    if (argc < 2) { std::printf("usage: guest_channel_test <agent exe>\n"); return 2; }
+    if (argc < 2) { std::printf("usage: guest_channel_test <agent exe> | --listen-check <out file>\n"); return 2; }
+    // Can this (possibly non-elevated) process listen on the service?
+    if (std::wstring(argv[1]) == L"--listen-check" && argc >= 3)
+    {
+        WSADATA w{};
+        WSAStartup(MAKEWORD(2, 2), &w);
+        SOCKET t = socket(kAfHyperV, SOCK_STREAM, kHvProtocolRaw);
+        int err = t == INVALID_SOCKET ? WSAGetLastError() : 0;
+        if (!err)
+        {
+            SockAddrHv a{};
+            a.Family = kAfHyperV;
+            a.VmId = kGuidWildcard;
+            a.ServiceId = kServiceId;
+            if (bind(t, reinterpret_cast<sockaddr*>(&a), sizeof(a)) != 0 || listen(t, 4) != 0) err = WSAGetLastError();
+        }
+        HANDLE tok = nullptr;
+        TOKEN_ELEVATION e{};
+        DWORD n = 0;
+        OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &tok);
+        GetTokenInformation(tok, TokenElevation, &e, sizeof(e), &n);
+        FILE* f = nullptr;
+        _wfopen_s(&f, argv[2], L"w");
+        if (f) { std::fprintf(f, "elevated=%lu listen=%s err=%d\n", e.TokenIsElevated, err ? "FAIL" : "OK", err); std::fclose(f); }
+        return err ? 1 : 0;
+    }
     std::wstring agentExe = argv[1];
     WSADATA wsa{};
     WSAStartup(MAKEWORD(2, 2), &wsa);

@@ -212,6 +212,15 @@ jobs:
           $ErrorActionPreference = 'Continue'
           & guest-build\guest_channel_test.exe (Resolve-Path guest-build\hyprv-guest-agent.exe).Path
           if ($LASTEXITCODE -ne 0) { throw "guest channel tests failed" }
+          # The app normally runs WITHOUT administrator rights: can a standard-user
+          # token listen on the service? (runas /trustlevel:0x20000 = Basic User)
+          $out = "$env:RUNNER_TEMP\listen-check.txt"
+          Remove-Item $out -ErrorAction SilentlyContinue
+          $exe = (Resolve-Path guest-build\guest_channel_test.exe).Path
+          runas /trustlevel:0x20000 "`"$exe`" --listen-check `"$out`""
+          for ($i = 0; $i -lt 20 -and -not (Test-Path $out); $i++) { Start-Sleep -Milliseconds 500 }
+          Write-Host "GUEST listen as a standard user: $(if (Test-Path $out) { Get-Content $out } else { 'no result' })"
+          & $exe --listen-check "$env:RUNNER_TEMP\listen-admin.txt"; Write-Host "GUEST listen as administrator: $(Get-Content "$env:RUNNER_TEMP\listen-admin.txt")"
 
       - name: Smoke test (the app must start and stay up for 15 s)
         shell: pwsh

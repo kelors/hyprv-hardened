@@ -324,6 +324,44 @@ jobs:
           } catch { Write-Host "UI automation failed: $_" }
           Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
 
+      - name: Left panel at its minimum width (French title must become "VM")
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Drawing, System.Windows.Forms, UIAutomationClient, UIAutomationTypes
+          $dir = "$env:LOCALAPPDATA\hyprv"
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          Remove-Item "$dir\settings.json*" -Force -ErrorAction SilentlyContinue
+          foreach ($case in @(@{ w = 120; lang = 'fr' }, @{ w = 260; lang = 'fr' }, @{ w = 120; lang = 'en' })) {
+            @{ general = @{ language = $case.lang; checkForUpdates = $false }
+               window = @{ x = 40; y = 40; width = 1000; height = 600; railWidth = $case.w; railVisible = $true; flyoutVisible = $false } } |
+              ConvertTo-Json -Depth 4 | Set-Content "$dir\settings.json" -Encoding utf8
+            $p = Start-Process "dist\HyprV Hardnd\HyprV Hardnd.exe" -PassThru
+            Start-Sleep -Seconds 12
+            $root = [System.Windows.Automation.AutomationElement]::RootElement
+            $win = $root.FindFirst([System.Windows.Automation.TreeScope]::Children,
+              (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ProcessIdProperty, $p.Id)))
+            $ex = $win.FindFirst([System.Windows.Automation.TreeScope]::Descendants,
+              (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::AutomationIdProperty, "railVmExpander")))
+            $texts = @($ex.FindAll([System.Windows.Automation.TreeScope]::Descendants,
+              (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Text))) |
+              ForEach-Object { $_.Current.Name } | Select-Object -First 3)
+            Write-Host "RAILW width=$($case.w) lang=$($case.lang) expander width=$([int]$ex.Current.BoundingRectangle.Width) title='$($texts -join ' | ')'"
+            $b = $win.Current.BoundingRectangle
+            $bmp = New-Object System.Drawing.Bitmap ([int]$b.Width), ([int]$b.Height)
+            $g = [System.Drawing.Graphics]::FromImage($bmp)
+            $g.CopyFromScreen([int]$b.X, [int]$b.Y, 0, 0, $bmp.Size)
+            $ms = New-Object IO.MemoryStream; $bmp.Save($ms, [System.Drawing.Imaging.ImageFormat]::Png)
+            $b64 = [Convert]::ToBase64String($ms.ToArray())
+            Write-Host "PNGBEGIN railw-$($case.w)-$($case.lang)"
+            for ($i = 0; $i -lt $b64.Length; $i += 4000) { Write-Host ("PNG " + $b64.Substring($i, [Math]::Min(4000, $b64.Length - $i))) }
+            Write-Host "PNGEND railw-$($case.w)-$($case.lang)"
+            $g.Dispose(); $bmp.Dispose()
+            Stop-Process -Id $p.Id -Force
+            Start-Sleep -Seconds 2
+            Remove-Item "$dir\settings.json*" -Force -ErrorAction SilentlyContinue
+          }
+
       - name: Clipboard test (real RDP session, both directions; published release vs this build)
         continue-on-error: true
         shell: pwsh
@@ -576,32 +614,6 @@ jobs:
               $after = @($root.FindAll([System.Windows.Automation.TreeScope]::Descendants, $tiCond) | ForEach-Object { $_.Current.Name })
               Write-Host "RAIL tabs after one click: $($after -join ', ')"
               if ($after | Where-Object { $_ -like '*Windows 11 (example)*' }) { Write-Host "RAIL single click OK" } else { Write-Host "RAIL single click FAILED" }
-              # Narrow the left panel to its minimum: the title must read "VM".
-              # The splitter (a Border) has no UI Automation peer: it sits just right of the
-              # "Virtual Machines" expander (4 DIP margin, then the 6 DIP grab strip).
-              $spl = $root.FindFirst([System.Windows.Automation.TreeScope]::Descendants,
-                (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::AutomationIdProperty, "railVmExpander")))
-              if ($spl) {
-                $sr = $spl.Current.BoundingRectangle
-                $sx = [int]($sr.Right + 7); $sy = [int]($sr.Y + 300)
-                [W32b]::SetCursorPos($sx, $sy) | Out-Null; [W32b]::mouse_event(0x0002, 0, 0, 0, 0)
-                for ($k = 1; $k -le 10; $k++) { [W32b]::SetCursorPos($sx - 30 * $k, $sy) | Out-Null; Start-Sleep -Milliseconds 50 }
-                [W32b]::mouse_event(0x0004, 0, 0, 0, 0)
-                Start-Sleep -Seconds 1
-                $hdr = $root.FindFirst([System.Windows.Automation.TreeScope]::Descendants,
-                  (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::NameProperty, "VM")))
-                Write-Host "RAIL narrow title: $(if ($hdr) { 'VM found' } else { 'VM not found' })"
-                [W32b]::SetCursorPos(5, 5) | Out-Null
-                $bmp = New-Object System.Drawing.Bitmap $w, $hh
-                $g = [System.Drawing.Graphics]::FromImage($bmp)
-                $g.CopyFromScreen($r.L, $r.T, 0, 0, (New-Object System.Drawing.Size $w, $hh))
-                $bmp.Save("screenshots\narrow-rail.png", [System.Drawing.Imaging.ImageFormat]::Png)
-                $g.Dispose(); $bmp.Dispose()
-                $b64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes("screenshots\narrow-rail.png"))
-                Write-Host "PNGBEGIN narrow-rail"
-                for ($i = 0; $i -lt $b64.Length; $i += 4000) { Write-Host ("PNG " + $b64.Substring($i, [Math]::Min(4000, $b64.Length - $i))) }
-                Write-Host "PNGEND narrow-rail"
-              } else { Write-Host "RAIL splitter not found" }
             } catch { Write-Host "TABS FAILED: $_"; Get-Content "$env:LOCALAPPDATA\hyprv\hyprv.log" -Tail 15 -ErrorAction SilentlyContinue }
             try { Get-VM -Name "Lab VM" -ErrorAction Stop | Remove-VM -Force } catch {}
             try { Remove-VMSwitch -Name "Lab's switch" -Force -ErrorAction Stop } catch {}

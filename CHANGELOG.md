@@ -37,6 +37,8 @@ All notable changes of this fork compared with upstream
 - **Left panel:** one click on a VM (or a remote host) opens or shows its tab, like the tabs at the
   top; it took a double click. Moving through the list with the keyboard still only selects.
 - **Left panel:** the "Virtual Machines" title becomes "VM" when the panel is too narrow for it.
+- **Left panel:** on a host without VMs it now says "No virtual machines" instead of showing
+  "Loading..." forever.
 
 ### Fixes
 - A virtual switch whose name contains an apostrophe (e.g. "Lab's switch") couldn't be chosen

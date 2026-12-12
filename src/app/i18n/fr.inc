@@ -626,6 +626,7 @@
 { L"REMOTE HOSTS", L"HÔTES DISTANTS" },
 { L"Add remote host", L"Ajouter un hôte distant" },
 { L"No saved hosts yet. Add a machine to connect to it over RDP.", L"Aucun hôte enregistré. Ajoutez une machine pour vous y connecter en RDP." },
+{ L"No virtual machines", L"Aucune machine virtuelle" },
 { L"Guest tools", L"Outils invité" },
 { L"Share the clipboard with the host (HyprV guest tools)", L"Partager le presse-papiers avec l'hôte (outils invité HyprV)" },
 { L"Like VMware Tools or VirtualBox Guest Additions. A second disc, \"HYPRV_TOOLS\", is inserted: once Windows is installed in the VM, open it and run HyprV-Guest-Tools-Setup.exe. Copy and paste (text) then works both ways with the VM whose tab you are using. Windows 10 / Windows Server 2016 or later.", L"Comme les VMware Tools ou les Additions invité VirtualBox. Un second disque, « HYPRV_TOOLS », est inséré : une fois Windows installé dans la VM, ouvrez-le et lancez HyprV-Guest-Tools-Setup.exe. Le copier-coller (texte) fonctionne ensuite dans les deux sens avec la VM dont l'onglet est utilisé. Windows 10 / Windows Server 2016 ou plus récent." },

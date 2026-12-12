@@ -500,9 +500,15 @@ namespace
         {
             if (auto lbl = win->hvVmListLoading())
             {
-                lbl.Visibility(snapshot.empty() && list.Items().Size() == 0
-                    ? Microsoft::UI::Xaml::Visibility::Visible
-                    : Microsoft::UI::Xaml::Visibility::Collapsed);
+                // HyprV Hardnd: once Hyper-V has answered, an empty list says so
+                // (it kept showing "Loading..." forever on a host without VMs).
+                const bool empty = snapshot.empty() && list.Items().Size() == 0;
+                if (empty)
+                    lbl.Text(hyprv::app::vm::VMManager::Instance().HasFirstSnapshot()
+                        ? winrt::hstring{ TR(L"No virtual machines") }
+                        : winrt::hstring{ TR(L"Loading...") });
+                lbl.Visibility(empty ? Microsoft::UI::Xaml::Visibility::Visible
+                                     : Microsoft::UI::Xaml::Visibility::Collapsed);
             }
         }
     }

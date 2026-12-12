@@ -165,6 +165,54 @@ jobs:
           Write-Host "Manifest asInvoker - OK"
           Get-FileHash "dist\HyprV Hardnd\HyprV Hardnd.exe", "dist\HyprV Hardnd\hyprv-rdphost.exe" -Algorithm SHA256 | Format-List
 
+      - name: Guest tools (agent, HYPRV_TOOLS disc, channel tests over a real Hyper-V socket)
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
+          New-Item -ItemType Directory -Force guest-build, guest-disc | Out-Null
+          # Agent: static CRT, no dependencies (runs in any Windows 10+ guest).
+          cmd /c "`"$vs\VC\Auxiliary\Build\vcvars64.bat`" >nul && cl /nologo /std:c++20 /EHsc /W4 /O2 /MT /DUNICODE /D_UNICODE /I src\shared src\guestagent\agent.cpp /Fo:guest-build\ /Fe:guest-build\hyprv-guest-agent.exe /link /SUBSYSTEM:WINDOWS"
+          if ($LASTEXITCODE -ne 0) { throw "agent build failed" }
+          # Channel test program: links the app's own GuestBridge.cpp.
+          cmd /c "`"$vs\VC\Auxiliary\Build\vcvars64.bat`" >nul && cl /nologo /std:c++20 /EHsc /W4 /DUNICODE /D_UNICODE /I src\shared /I src\app\guest tests\guest_channel_test.cpp src\app\guest\GuestBridge.cpp /Fo:guest-build\ /Fe:guest-build\guest_channel_test.exe"
+          if ($LASTEXITCODE -ne 0) { throw "channel test build failed" }
+
+          # The HYPRV_TOOLS disc (ISO 9660 + Joliet, built with Windows' IMAPI2).
+          Copy-Item guest-build\hyprv-guest-agent.exe guest-disc\HyprV-Guest-Tools-Setup.exe
+          Copy-Item src\guestagent\README.txt guest-disc\README.txt
+          Add-Type -TypeDefinition @"
+          using System; using System.IO; using System.Runtime.InteropServices.ComTypes;
+          public static class IsoWriter {
+            public static void Write(object stream, string path, int blockSize, int blocks) {
+              IStream s = (IStream)stream;
+              using (FileStream fs = File.Create(path)) {
+                byte[] buf = new byte[blockSize];
+                for (int i = 0; i < blocks; i++) { s.Read(buf, blockSize, IntPtr.Zero); fs.Write(buf, 0, blockSize); }
+              }
+            }
+          }
+          "@
+          $fsi = New-Object -ComObject IMAPI2FS.MsftFileSystemImage
+          $fsi.FileSystemsToCreate = 3   # ISO 9660 + Joliet
+          $fsi.VolumeName = 'HYPRV_TOOLS'
+          $fsi.Root.AddTree((Resolve-Path guest-disc).Path, $false)
+          $img = $fsi.CreateResultImage()
+          $iso = "dist\HyprV Hardnd\HyprV-Guest-Tools.iso"
+          [IsoWriter]::Write($img.ImageStream, (Join-Path $PWD $iso), $img.BlockSize, $img.TotalBlocks)
+          $m = Mount-DiskImage -ImagePath (Resolve-Path $iso).Path -PassThru
+          $vol = $m | Get-Volume
+          $files = Get-ChildItem "$($vol.DriveLetter):\" -Name
+          Write-Host "Disc label=$($vol.FileSystemLabel) files=$($files -join ', ')"
+          Dismount-DiskImage -ImagePath (Resolve-Path $iso).Path | Out-Null
+          if ($vol.FileSystemLabel -ne 'HYPRV_TOOLS' -or $files -notcontains 'HyprV-Guest-Tools-Setup.exe') { throw "guest tools disc is wrong" }
+          Get-FileHash $iso, guest-build\hyprv-guest-agent.exe -Algorithm SHA256 | Format-List
+
+          # Real Hyper-V socket, loopback: real agent vs raw host, real bridge vs raw agent.
+          $ErrorActionPreference = 'Continue'
+          & guest-build\guest_channel_test.exe (Resolve-Path guest-build\hyprv-guest-agent.exe).Path
+          if ($LASTEXITCODE -ne 0) { throw "guest channel tests failed" }
+
       - name: Smoke test (the app must start and stay up for 15 s)
         shell: pwsh
         run: |
@@ -465,6 +513,9 @@ jobs:
               $mem = Get-VMMemory -VM $nvm
               Write-Host "NEWVM memory: startup=$($mem.Startup / 1MB)MB dynamic=$($mem.DynamicMemoryEnabled) vNUMA=$((Get-VM -Name 'Lab VM').VirtualNumaEnabled)"
               if ($mem.Startup -ne 2048MB -or -not $mem.DynamicMemoryEnabled) { throw "memory settings not applied" }
+              $dvds = @(Get-VMDvdDrive -VM $nvm | ForEach-Object { $_.Path })
+              Write-Host "NEWVM DVD drives: $($dvds -join ' | ')"
+              if (-not ($dvds | Where-Object { $_ -like '*HyprV-Guest-Tools.iso' })) { throw "guest tools disc not inserted" }
               $vhd = (Get-VMHardDiskDrive -VM $nvm).Path
               $size = (Get-VHD $vhd).Size / 1GB
               Write-Host "NEWVM network: $((Get-VMNetworkAdapter -VM $nvm).SwitchName -join ';')"

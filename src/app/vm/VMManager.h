@@ -214,6 +214,10 @@ namespace hyprv::app::vm
             // Empty = no DVD drive / install media.
             std::wstring isoPath;
 
+            // HyprV Hardnd: the HyprV guest tools disc, mounted in its own
+            // (second) DVD drive, not first in the boot order. Empty = none.
+            std::wstring guestToolsIso;
+
             // Where the VM's configuration + checkpoints + smart-paging file
             // live (Hyper-V Manager's "Store the virtual machine in a different
             // location"). Empty = the host default (DefaultExternalDataRoot).
@@ -487,6 +491,11 @@ namespace hyprv::app::vm
                          std::wstring const& driveRef,
                          std::wstring const& mediaRef,
                          std::wstring const& newIsoPath);
+
+        // HyprV Hardnd: mount the HyprV guest tools disc. Uses the drive that
+        // already holds it, else an empty DVD drive, else adds a drive (which
+        // Hyper-V allows on a running VM only for Generation 2 / SCSI).
+        bool InsertGuestToolsDisc(std::wstring const& guid, std::wstring const& isoPath);
 
         // Add an empty DVD drive (no media). Picks the first SCSI controller
         // (Gen 2) or IDE controller (Gen 1) + next free slot, clones the

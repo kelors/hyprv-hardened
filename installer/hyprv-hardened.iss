@@ -1,5 +1,5 @@
 ; HyprV Hardnd installer (Inno Setup 6). Built by CI:
-;   iscc /DMyAppVersion=1.8.2.0 "/DSourceDir=..\dist\HyprV Hardnd" installer\hyprv-hardened.iss
+;   iscc /DMyAppVersion=1.9.0.0 "/DSourceDir=..\dist\HyprV Hardnd" installer\hyprv-hardened.iss
 ; Installs into Program Files (only administrators can modify it, so an
 ; unelevated program can't swap a DLL that hyprv later loads elevated), adds a
 ; Start-menu shortcut (+ optional desktop one) and an uninstaller.
@@ -53,6 +53,12 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 
 [Files]
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+
+[Registry]
+; HyprV guest tools (clipboard sharing): the Hyper-V socket service the agents
+; in the VMs connect to must be registered on the host (Microsoft: "Make your
+; own integration services"). Same id as src\shared\GuestChannel.h.
+Root: HKLM; Subkey: "SOFTWARE\Microsoft\Windows NT\CurrentVersion\Virtualization\GuestCommunicationServices\000eb2da-9836-46c9-bce2-53f5f7779785"; ValueType: string; ValueName: "ElementName"; ValueData: "HyprV Hardnd guest tools"; Flags: uninsdeletekey
 
 [Icons]
 Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"

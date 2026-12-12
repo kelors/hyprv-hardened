@@ -343,6 +343,18 @@
                                        Text="Optional. The VM boots from this disc the first time it starts so you can install an operating system." />
                         </StackPanel>
                     </Border>
+
+                    <Border Style="{StaticResource SectionCard}">
+                        <StackPanel Spacing="2">
+                            <TextBlock Text="Guest tools" Style="{StaticResource SectionTitle}" />
+                            <CheckBox x:Name="guestToolsCheck"
+                                      IsChecked="True"
+                                      Content="Share the clipboard with the host (HyprV guest tools)"
+                                      FontSize="12" MinHeight="26" />
+                            <TextBlock Style="{StaticResource HintText}"
+                                       Text="Like VMware Tools or VirtualBox Guest Additions. A second disc, &quot;HYPRV_TOOLS&quot;, is inserted: once Windows is installed in the VM, open it and run HyprV-Guest-Tools-Setup.exe. Copy and paste (text) then works both ways with the VM whose tab you are using. Windows 10 / Windows Server 2016 or later." />
+                        </StackPanel>
+                    </Border>
                 </StackPanel>
             </ScrollViewer>
         </Grid>

@@ -1,5 +1,6 @@
 #include "pch.h"
 #include "NewVmDialog.xaml.h"
+#include "guest/GuestBridge.h"
 #if __has_include("NewVmDialog.g.cpp")
 #include "NewVmDialog.g.cpp"
 #endif
@@ -521,6 +522,15 @@ namespace winrt::hyprv_app::implementation
         co_await ResumeOnDispatcher{ dq };
 
         // CreateVM uses m_scope (UI STA), so it must run on this thread.
+        // HyprV Hardnd: guest tools disc (clipboard sharing), if asked for.
+        const bool guestTools = CheckBoxOn(guestToolsCheck());
+        if (guestTools)
+        {
+            cfg.guestToolsIso = hyprv::app::guest::GuestBridge::GuestToolsIsoPath();
+            if (cfg.guestToolsIso.empty())
+                HyprvAppLog(L"[newvm-dlg] HyprV-Guest-Tools.iso not found next to the app; no disc inserted");
+        }
+
         // HyprV Hardnd: create the VM folder and the disk's folder ("...\Disks").
         std::vector<std::wstring> createdDirs;
         auto ensureDir = [&createdDirs](std::wstring dir) {
@@ -557,6 +567,7 @@ namespace winrt::hyprv_app::implementation
         }
 
         HyprvAppLog(L"[newvm-dlg] created guid=%s name=%s", guid.c_str(), name.c_str());
+        hyprv::app::settings::Settings::Instance().SetClipboardSharingPref(guid, guestTools);
         if (vmParentBox())   // remembered for the next new VM
             hyprv::app::settings::Settings::Instance().SetNewVmLocation(Trim(std::wstring{ vmParentBox().Text() }));
         m_createdGuid = guid;

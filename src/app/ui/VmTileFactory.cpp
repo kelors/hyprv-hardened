@@ -8,6 +8,7 @@
 #include "../settings/Settings.h"
 #include "../vm/VMManager.h"
 #include "../vm/VirtualMachine.h"
+#include "../guest/GuestBridge.h"
 
 #include <winrt/Microsoft.UI.Xaml.h>
 #include <winrt/Microsoft.UI.Xaml.Shapes.h>
@@ -572,6 +573,46 @@ namespace hyprv::app::ui
             });
             menu.Items().Append(typeClipboardItem);
         }
+        // HyprV Hardnd: clipboard sharing through the HyprV guest tools
+        // (agent in the VM), and the disc to install them.
+        ToggleMenuFlyoutItem clipShareToggle;
+        {
+            clipShareToggle.Text(TR(L"Share the clipboard (guest tools)"));
+            clipShareToggle.FontSize(12);
+            clipShareToggle.MinHeight(28);
+            clipShareToggle.Padding({ 4, 2, 8, 2 });
+            FontIcon ic;
+            ic.FontFamily(Microsoft::UI::Xaml::Media::FontFamily{ L"Segoe MDL2 Assets" });
+            ic.Glyph(L"\xE8C8");
+            ic.FontSize(12);
+            clipShareToggle.Icon(ic);
+            clipShareToggle.IsChecked(settings.ClipboardSharingPref(guidW));
+            clipShareToggle.Click([guidW](winrt::Windows::Foundation::IInspectable const& sender,
+                                          Microsoft::UI::Xaml::RoutedEventArgs const&) {
+                if (auto t = sender.try_as<ToggleMenuFlyoutItem>())
+                {
+                    HyprvAppLog(L"[menu] ClipboardSharing %s -> %s", guidW.c_str(), t.IsChecked() ? L"on" : L"off");
+                    hyprv::app::settings::Settings::Instance().SetClipboardSharingPref(guidW, t.IsChecked());
+                }
+            });
+            menu.Items().Append(clipShareToggle);
+        }
+        addItem(TR(L"Insert the guest tools disc"), L"\xE958",
+                vmExists && !hyprv::app::guest::GuestBridge::GuestToolsIsoPath().empty(),
+                [guidW, weakWindow] {
+            const std::wstring iso = hyprv::app::guest::GuestBridge::GuestToolsIsoPath();
+            const bool ok = !iso.empty() &&
+                hyprv::app::vm::VMManager::Instance().InsertGuestToolsDisc(guidW, iso);
+            HyprvAppLog(L"[menu] InsertGuestToolsDisc %s -> %d", guidW.c_str(), ok ? 1 : 0);
+            {
+                if (ok)
+                    hyprv::app::ui::ShowErrorDialog(weakWindow, std::wstring{ TR(L"HyprV guest tools") },
+                        std::wstring{ TR(L"The \"HYPRV_TOOLS\" disc is in the VM's DVD drive. In the VM, open it and run HyprV-Guest-Tools-Setup.exe (once). Copy and paste (text) then works both ways with the VM whose tab you are using.") });
+                else
+                    hyprv::app::ui::ShowErrorDialog(weakWindow, std::wstring{ TR(L"HyprV guest tools") },
+                        std::wstring{ TR(L"The disc couldn't be inserted: no empty DVD drive, and Hyper-V can only add one to a running VM of Generation 2. Eject the disc in use or shut the VM down, then try again.") });
+            }
+        });
 
         sep();
 

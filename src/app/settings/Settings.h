@@ -352,6 +352,10 @@ namespace hyprv::app::settings
         // screen, etc.) is a no-op — pref acts as an opt-out, not an
         // override that ignores Hyper-V's report.
         bool EnhancedSessionPref(std::wstring const& vmGuid) const;
+        // HyprV guest tools: share the clipboard with this VM (default on;
+        // only has an effect once the agent is installed in the VM).
+        bool ClipboardSharingPref(std::wstring const& vmGuid) const;
+        void SetClipboardSharingPref(std::wstring const& vmGuid, bool on);
         void SetEnhancedSessionPref(std::wstring const& vmGuid, bool on);
 
         // Cached observation: has this VM ever been seen reporting enhanced
@@ -455,6 +459,7 @@ namespace hyprv::app::settings
         {
             std::optional<bool> enhancedSession;          // user pref
             std::optional<bool> enhancedSessionSupported; // cached observation (sticky-true)
+            std::optional<bool> clipboardSharing;         // HyprV guest tools (default on)
             // RDP override. Absent (nullopt) means "use app defaults";
             // present means the user has explicitly customized this VM
             // and we persist the full snapshot. JSON shape:

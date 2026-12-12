@@ -276,6 +276,9 @@
     <ClCompile Include="update\Updater.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
+    <ClCompile Include="guest\GuestBridge.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="rdp\RdpHostClient.h" />
@@ -286,6 +289,8 @@
     <ClInclude Include="ui\UpdateFlow.h" />
     <ClInclude Include="i18n\I18n.h" />
     <ClInclude Include="vm\CloneVm.h" />
+    <ClInclude Include="guest\GuestBridge.h" />
+    <ClInclude Include="..\shared\GuestChannel.h" />
     <ClInclude Include="ui\CloneDialog.h" />
     <None Include="..\resources\clone-vm.ps1" />
     <None Include="i18n\fr.inc" />

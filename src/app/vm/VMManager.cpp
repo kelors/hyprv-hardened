@@ -2619,6 +2619,14 @@ namespace hyprv::app::vm
                 }
             }
 
+            // HyprV Hardnd: guest tools disc in a second drive (after the
+            // install media, so it doesn't become the boot disc).
+            if (!cfg.guestToolsIso.empty())
+            {
+                if (!InsertGuestToolsDisc(guid, cfg.guestToolsIso))
+                    HyprvAppLog(L"[vmm] CreateVM: guest tools disc not inserted (continuing)");
+            }
+
             // hyprv-hardened: virtual TPM on request (Gen 2 only). Best-effort
             // like the other device steps; NewVmDialog checks the result and
             // the caller shows a warning once the dialog is closed.
@@ -4662,6 +4670,30 @@ namespace hyprv::app::vm
             L"AND InstanceID LIKE 'Microsoft:Definition%Default'");
         if (!rows.empty()) return std::move(rows.front());
         return {};
+    }
+
+    bool VMManager::InsertGuestToolsDisc(std::wstring const& guid, std::wstring const& isoPath)
+    {
+        if (guid.empty() || isoPath.empty()) return false;
+        auto same = [&](std::wstring const& a) { return _wcsicmp(a.c_str(), isoPath.c_str()) == 0; };
+        auto dvds = GetDvdDrives(guid);
+        for (auto const& d : dvds)
+            if (same(d.mediaPath)) return true;   // already inserted
+        for (auto const& d : dvds)
+            if (d.mediaPath.empty())
+                return SetDvdMedia(guid, d.driveRef, d.mediaRef, isoPath);
+        const size_t before = dvds.size();
+        if (!AddDvdDrive(guid))
+        {
+            HyprvAppLog(L"[vmm] InsertGuestToolsDisc: no empty drive and couldn't add one");
+            return false;
+        }
+        dvds = GetDvdDrives(guid);
+        if (dvds.size() <= before) return false;
+        for (auto const& d : dvds)
+            if (d.mediaPath.empty())
+                return SetDvdMedia(guid, d.driveRef, d.mediaRef, isoPath);
+        return false;
     }
 
     bool VMManager::AddDvdDrive(std::wstring const& guid,

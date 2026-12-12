@@ -5,6 +5,9 @@
 #include "vm/VMManager.h"
 #include "settings/Settings.h"
 #include "i18n/I18n.h"
+#include "guest/GuestBridge.h"
+
+extern void HyprvAppLog(const wchar_t* fmt, ...);
 #include "ui/WindowManager.h"
 #include "wmi/WmiScope.h"
 
@@ -271,6 +274,21 @@ namespace winrt::hyprv_app::implementation
         // construction, so by the time MainWindow's first OnActivated fires
         // the rail's RenderRail call has fresh data instead of an empty list.
         hyprv::app::vm::VMManager::Instance();
+
+        // HyprV Hardnd: clipboard sharing with the HyprV guest tools agents.
+        // The installer registers the Hyper-V socket service; a portable copy
+        // run elevated registers it here. Without it, the bridge just logs.
+        {
+            std::wstring regErr;
+            if (!hyprv::app::guest::GuestBridge::EnsureServiceRegistered(&regErr))
+                HyprvAppLog(L"[guest] service not registered (run the installer, or the app once as administrator): %s", regErr.c_str());
+            hyprv::app::guest::BridgeOptions opt;
+            opt.log = [](std::wstring const& m) { HyprvAppLog(L"%s", m.c_str()); };
+            opt.sharingEnabled = [](std::wstring const& vm) {
+                return hyprv::app::settings::Settings::Instance().ClipboardSharingPref(vm);
+            };
+            hyprv::app::guest::GuestBridge::Instance().Start(std::move(opt));
+        }
 
         window = make<MainWindow>();
         // Track the primary in the window registry so tab tear-out can keep

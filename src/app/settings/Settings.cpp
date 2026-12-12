@@ -756,6 +756,28 @@ namespace hyprv::app::settings
         return it->second.enhancedSession.value_or(true);
     }
 
+    bool Settings::ClipboardSharingPref(std::wstring const& vmGuid) const
+    {
+        if (vmGuid.empty()) return false;
+        std::lock_guard<std::mutex> lk(m_lock);
+        auto it = m_vmPrefs.find(NormalizeGuid(vmGuid));
+        if (it == m_vmPrefs.end()) return true;
+        return it->second.clipboardSharing.value_or(true);
+    }
+
+    void Settings::SetClipboardSharingPref(std::wstring const& vmGuid, bool on)
+    {
+        if (vmGuid.empty()) return;
+        {
+            std::lock_guard<std::mutex> lk(m_lock);
+            auto& slot = m_vmPrefs[NormalizeGuid(vmGuid)];
+            if (slot.clipboardSharing.has_value() && slot.clipboardSharing.value() == on)
+                return;
+            slot.clipboardSharing = on;
+        }
+        MarkDirty();
+    }
+
     void Settings::SetEnhancedSessionPref(std::wstring const& vmGuid, bool on)
     {
         if (vmGuid.empty()) return;
@@ -1120,6 +1142,12 @@ namespace hyprv::app::settings
                     if (v.ValueType() == JsonValueType::Boolean)
                         p.enhancedSession = v.GetBoolean();
                 }
+                if (sub.HasKey(L"clipboardSharing"))
+                {
+                    auto v = sub.Lookup(L"clipboardSharing");
+                    if (v.ValueType() == JsonValueType::Boolean)
+                        p.clipboardSharing = v.GetBoolean();
+                }
                 if (sub.HasKey(L"enhancedSessionSupported"))
                 {
                     auto v = sub.Lookup(L"enhancedSessionSupported");
@@ -1157,6 +1185,7 @@ namespace hyprv::app::settings
                 }
                 if (!p.enhancedSession.has_value() &&
                     !p.enhancedSessionSupported.has_value() &&
+                    !p.clipboardSharing.has_value() &&
                     !p.rdpOptions.has_value() &&
                     !p.debuggerExe.has_value() &&
                     !p.debuggerArgs.has_value()) continue;
@@ -1440,6 +1469,12 @@ namespace hyprv::app::settings
                         out += L"      \"enhancedSessionSupported\": ";
                         out += (*p.enhancedSessionSupported) ? L"true" : L"false";
                     }
+                    if (p.clipboardSharing.has_value())
+                    {
+                        comma();
+                        out += L"      \"clipboardSharing\": ";
+                        out += (*p.clipboardSharing) ? L"true" : L"false";
+                    }
                     if (p.debuggerExe.has_value())
                     {
                         comma();
@@ -1475,6 +1510,13 @@ namespace hyprv::app::settings
                         if (!first) out += L", ";
                         out += L"\"enhancedSessionSupported\": ";
                         out += (*p.enhancedSessionSupported) ? L"true" : L"false";
+                        first = false;
+                    }
+                    if (p.clipboardSharing.has_value())
+                    {
+                        if (!first) out += L", ";
+                        out += L"\"clipboardSharing\": ";
+                        out += (*p.clipboardSharing) ? L"true" : L"false";
                         first = false;
                     }
                     out += L" }";

@@ -12,6 +12,7 @@
 #include "ui/ConfirmDialog.h"
 #include "ui/UpdateFlow.h"
 #include "ui/CloneDialog.h"
+#include "guest/GuestBridge.h"
 #include "ui/PopupBackdrop.h"
 #include "ui/WindowManager.h"
 #include "AppSettingsPage.xaml.h"
@@ -697,6 +698,8 @@ namespace winrt::hyprv_app::implementation
                 // Microsoft.UI.Xaml (crash-dump confirmed) — see TearDownBackdrop.
                 self->TearDownBackdrop();
                 self->ShutdownAllTabClients();
+                if (self->m_windowHwnd)
+                    hyprv::app::guest::GuestBridge::Instance().ForgetWindow(self->m_windowHwnd);
             }
         });
 
@@ -2273,6 +2276,10 @@ namespace winrt::hyprv_app::implementation
             activeItem ? activeItem.Tag() : nullptr;
         auto activeVm      = activeTag.try_as<winrt::hyprv_app::VmTabPage>();
         auto activeWelcome = activeTag.try_as<winrt::hyprv_app::WelcomePage>();
+        // HyprV Hardnd: tell the clipboard bridge which VM this window shows.
+        if (m_windowHwnd)
+            hyprv::app::guest::GuestBridge::Instance().SetWindowVm(
+                m_windowHwnd, activeVm ? std::wstring{ activeVm.VmGuid() } : std::wstring{});
         auto activeRemote  = activeTag.try_as<winrt::hyprv_app::RemoteHostTabPage>();
 
         for (uint32_t i = 0; i < tv.TabItems().Size(); ++i)

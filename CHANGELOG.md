@@ -3,7 +3,31 @@
 All notable changes of this fork compared with upstream
 [jxy-s/hyprv](https://github.com/jxy-s/hyprv) (based on upstream commit `26ffce7`).
 
-## [Unreleased]
+## [v1.9.0-hardened] - 2026-12-12
+
+### Added — copy and paste with the VMs (HyprV guest tools)
+- **Clipboard sharing like VMware Tools / VirtualBox Guest Additions.** Hyper-V only shares the
+  clipboard in an enhanced session (Remote Desktop in the guest: not on Windows Home, not during
+  setup, not before sign-in). HyprV Hardnd now has its own guest tools: a small agent in the VM
+  (`HyprV-Guest-Tools-Setup.exe`, on the `HYPRV_TOOLS` disc shipped with the app) exchanges the
+  clipboard (text, both ways) with the app over a Hyper-V socket (AF_HYPERV, no network).
+  Windows 10 / Windows Server 2016 or later guests, any edition. Text only for now.
+- **New VM dialog:** new "Guest tools" card, "Share the clipboard with the host" **ticked by
+  default**: inserts the `HYPRV_TOOLS` disc in a second DVD drive (the install disc stays the
+  boot disc).
+- **VM menu:** "Share the clipboard (guest tools)" (on by default) and "Insert the guest tools
+  disc".
+- **Security:** the host clipboard is only sent to the VM whose tab is in the foreground HyprV
+  window (a password copied on the host doesn't go to every running VM), and text from a VM is
+  only accepted from that same VM. Messages are size-limited (4 MiB) and checked; a malformed one
+  closes the connection. In an enhanced session the agent stays idle (Remote Desktop already
+  shares the clipboard).
+- **Installer:** registers the Hyper-V socket service (HKLM, removed on uninstall). A portable
+  copy registers it when run once as administrator.
+- **CI:** the agent and the app's bridge are tested over a real Hyper-V socket (loopback): both
+  directions, the "VM in use only" and "sharing off" rules, malformed and oversized messages,
+  reconnection; the `HYPRV_TOOLS` disc is mounted and checked; a VM created by the app gets the
+  disc. Not tested in CI: an agent inside a real guest (the runner has no VM with an OS).
 
 ### Fixes
 - A virtual switch whose name contains an apostrophe (e.g. "Lab's switch") couldn't be chosen
@@ -11,7 +35,7 @@ All notable changes of this fork compared with upstream
   escaped (CI creates such a switch and connects a new VM to it).
 - rdphost initializes OLE (`OleInitialize`) instead of plain COM, as Microsoft requires for
   clipboard use. Note: CI showed copy/paste already worked over a normal RDP session without
-  it, so this is not the fix for VM copy/paste (still being diagnosed).
+  it; copy/paste with VMs outside an enhanced session comes from the guest tools above.
 
 ### Repository
 - CI: new clipboard test over a real RDP session opened by the app (loopback to the runner,

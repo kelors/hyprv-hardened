@@ -40,6 +40,12 @@ during a full review of the code. See the [CHANGELOG](CHANGELOG.md) for details.
 - **Non-English Windows:** VMs no longer all show "Not running".
 - **Reliability:** failed Hyper-V operations are reported, no more freezes or crashes in the
   identified cases, the settings dialog no longer replays changes.
+- **Copy and paste with any Windows VM (HyprV guest tools):** like VMware Tools or VirtualBox
+  Guest Additions, a small agent in the VM shares the clipboard (text) with the host, both ways,
+  over a Hyper-V socket (no network). Works in basic sessions too, on Windows 10 / Server 2016
+  or later guests of any edition (Home included). Ticked by default when creating a VM, which
+  inserts the `HYPRV_TOOLS` disc; run `HyprV-Guest-Tools-Setup.exe` from it once in the VM.
+  The host clipboard only goes to the VM whose tab you are using.
 - **Added:** French interface, VM cloning (full or linked, VMware / VirtualBox style),
   automatic folders for new VMs (`<location>\<name>\Disks`), keep running in the
   notification area, in-app updates (installed version).
@@ -123,6 +129,13 @@ les bugs trouvés lors d'une relecture complète du code. Le détail est dans le
   « Not running ».
 - **Fiabilité :** les échecs d'opérations Hyper-V sont signalés, plus de gel ni de plantage
   dans les cas identifiés, la fenêtre de paramètres ne rejoue plus des modifications.
+- **Copier-coller avec n'importe quelle VM Windows (outils invité HyprV) :** comme les VMware
+  Tools ou les Additions invité VirtualBox, un petit agent dans la VM partage le presse-papiers
+  (texte) avec l'hôte, dans les deux sens, par un socket Hyper-V (sans réseau). Fonctionne aussi
+  en session de base, avec les invités Windows 10 / Server 2016 ou plus récents de toute édition
+  (Famille comprise). Coché par défaut à la création d'une VM, ce qui insère le disque
+  `HYPRV_TOOLS` : lancez-y une fois `HyprV-Guest-Tools-Setup.exe` dans la VM. Le presse-papiers
+  de l'hôte ne va qu'à la VM dont l'onglet est utilisé.
 - **Ajouts :** interface en français, clonage de VM (complet ou lié, comme VMware /
   VirtualBox), dossiers automatiques pour les nouvelles VM (`<emplacement>\<nom>\Disks`),
   fonctionnement en arrière-plan dans la zone de notification, mises à jour depuis l'appli

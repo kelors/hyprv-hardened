@@ -212,14 +212,24 @@ jobs:
           $ErrorActionPreference = 'Continue'
           & guest-build\guest_channel_test.exe (Resolve-Path guest-build\hyprv-guest-agent.exe).Path
           if ($LASTEXITCODE -ne 0) { throw "guest channel tests failed" }
-          # The app normally runs WITHOUT administrator rights: can a standard-user
-          # token listen on the service? (runas /trustlevel:0x20000 = Basic User)
-          $out = "$env:RUNNER_TEMP\listen-check.txt"
-          Remove-Item $out -ErrorAction SilentlyContinue
+          # The app normally runs WITHOUT administrator rights: can a standard account
+          # listen on the service? Real local accounts, not elevated.
           $exe = (Resolve-Path guest-build\guest_channel_test.exe).Path
-          runas /trustlevel:0x20000 "`"$exe`" --listen-check `"$out`""
-          for ($i = 0; $i -lt 20 -and -not (Test-Path $out); $i++) { Start-Sleep -Milliseconds 500 }
-          Write-Host "GUEST listen as a standard user: $(if (Test-Path $out) { Get-Content $out } else { 'no result' })"
+          New-Item -ItemType Directory -Force C:\HVStd | Out-Null
+          icacls C:\HVStd /grant 'Everyone:(OI)(CI)M' | Out-Null
+          Copy-Item $exe C:\HVStd\listen-check.exe
+          foreach ($case in @(@{ u = 'hvstd'; hv = $false }, @{ u = 'hvhvadm'; hv = $true })) {
+            $pw = 'Hv1!' + [Guid]::NewGuid().ToString('N').Substring(0, 16)
+            net user $case.u $pw /add /y | Out-Null
+            if ($case.hv) { net localgroup 'Hyper-V Administrators' $case.u /add | Out-Null }
+            $cred = New-Object System.Management.Automation.PSCredential("$env:COMPUTERNAME\$($case.u)", (ConvertTo-SecureString $pw -AsPlainText -Force))
+            $out = "C:\HVStd\$($case.u).txt"
+            try {
+              Start-Process -FilePath C:\HVStd\listen-check.exe -ArgumentList '--listen-check', $out -Credential $cred -WorkingDirectory C:\HVStd -Wait -WindowStyle Hidden
+            } catch { Write-Host "GUEST start as $($case.u) failed: $_" }
+            Write-Host "GUEST listen as $($case.u) (Hyper-V Administrators: $($case.hv)): $(if (Test-Path $out) { Get-Content $out } else { 'no result' })"
+            net user $case.u /delete | Out-Null
+          }
           & $exe --listen-check "$env:RUNNER_TEMP\listen-admin.txt"; Write-Host "GUEST listen as administrator: $(Get-Content "$env:RUNNER_TEMP\listen-admin.txt")"
 
       - name: Smoke test (the app must start and stay up for 15 s)

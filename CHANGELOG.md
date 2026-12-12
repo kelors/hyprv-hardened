@@ -3,6 +3,14 @@
 All notable changes of this fork compared with upstream
 [jxy-s/hyprv](https://github.com/jxy-s/hyprv) (based on upstream commit `26ffce7`).
 
+## [v1.8.1-hardened] - 2026-12-12
+
+### Changed
+- **Clone into a folder of your choice**: the clone's disks now go to `<folder>\<name>\Disks`
+  (previously `<folder>\<name>\Virtual Hard Disks`), the same layout as the New VM dialog. The
+  clone's other files stay in `<folder>\<name>`. Clones in Hyper-V's default folders are
+  unchanged.
+
 ## [v1.8.0-hardened] - 2026-12-11
 
 ### Added
@@ -16,8 +24,7 @@ All notable changes of this fork compared with upstream
     deleting that checkpoint now shows a specific warning, because it would break the clone.
   - **Include the source's checkpoints** (full clone of the current state).
   - **New MAC addresses** (default) or keep them.
-  - **Location**: Hyper-V's default folders, or a folder of your choice: `<folder>\<name>` for the
-    clone's files and `<folder>\<name>\Disks` for its disks, like the New VM dialog.
+  - **Location**: Hyper-V's default folders, or a folder of your choice (one subfolder per clone).
   - **Start the clone** when it's ready.
   - Progress in the title bar. If anything fails, what the clone created is removed; the source
     VM is never modified (except the base checkpoint of a linked clone).

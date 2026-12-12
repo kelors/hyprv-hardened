@@ -15,6 +15,7 @@ param(
 )
 $ErrorActionPreference = 'Continue'
 Add-Type -AssemblyName System.Drawing, System.Windows.Forms, UIAutomationClient, UIAutomationTypes
+if (-not ('ClipW32' -as [type])) {
 Add-Type @"
 using System; using System.Runtime.InteropServices;
 public static class ClipW32 {
@@ -23,6 +24,7 @@ public static class ClipW32 {
   [DllImport("user32.dll")] public static extern void mouse_event(int f, int x, int y, int d, int e);
 }
 "@
+}
 
 $user = 'hvclip'
 $work = 'C:\HVClip'

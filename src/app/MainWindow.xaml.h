@@ -278,6 +278,13 @@ namespace winrt::hyprv_app::implementation
 
         // Flyout update helpers.
         void UpdateInfoFlyoutContent();
+        static double MemoryChartScaleMb(hyprv::app::vm::VirtualMachine const& vm);
+    public:
+        // HyprV Hardnd: the left panel's "Virtual Machines" title becomes "VM"
+        // when the panel is too narrow to show it in full.
+        void OnRailVmExpanderSizeChanged(Windows::Foundation::IInspectable const&,
+                                         Microsoft::UI::Xaml::SizeChangedEventArgs const& e);
+    private:
         void UpdateInfoFlyoutCharts(hyprv::app::vm::VirtualMachine const& vm);
         void UpdateInfoFlyoutSnapshots(hyprv::app::vm::VirtualMachine const& vm);
         void UpdateInfoFlyoutAdapters(hyprv::app::vm::VirtualMachine const& vm);

@@ -568,6 +568,14 @@ jobs:
               Write-Host "TABS after closing the VM tab: $($left -join ', ')"
               if ($left -notcontains 'HYPERV-LAB' -or ($left | Where-Object { $_ -like '*Lab VM*' })) { throw "unexpected tabs" }
               Write-Host "TABS OK"
+              # One click on a VM in the left panel opens its tab (it took a double click before 1.9.0).
+              $railHits = $win.FindAll([System.Windows.Automation.TreeScope]::Descendants, $nameCond)
+              $railItem = $railHits | Select-Object -First 1   # the left panel comes first (as in the clone test)
+              ClickAt $railItem $false
+              Start-Sleep -Seconds 4
+              $after = @($root.FindAll([System.Windows.Automation.TreeScope]::Descendants, $tiCond) | ForEach-Object { $_.Current.Name })
+              Write-Host "RAIL tabs after one click: $($after -join ', ')"
+              if ($after | Where-Object { $_ -like '*Windows 11 (example)*' }) { Write-Host "RAIL single click OK" } else { Write-Host "RAIL single click FAILED" }
             } catch { Write-Host "TABS FAILED: $_"; Get-Content "$env:LOCALAPPDATA\hyprv\hyprv.log" -Tail 15 -ErrorAction SilentlyContinue }
             try { Get-VM -Name "Lab VM" -ErrorAction Stop | Remove-VM -Force } catch {}
             try { Remove-VMSwitch -Name "Lab's switch" -Force -ErrorAction Stop } catch {}

@@ -23,6 +23,7 @@
 #include <microsoft.ui.xaml.window.h>   // IWindowNative
 #include <commctrl.h>                   // SetWindowSubclass
 #include <shellapi.h>                   // Shell_NotifyIconW (notification-area icon)
+#include <limits>
 
 #include <winrt/Microsoft.UI.Windowing.h>
 #include <winrt/Microsoft.UI.h>                  // WindowId
@@ -296,7 +297,7 @@ namespace
 
     // Build a fresh ListViewItem for a VM. Used the first time we see a GUID;
     // subsequent updates mutate the existing item via UpdateRailItem.
-    // weakWindow lets the per-item DoubleTapped handler call OpenVmTab on the
+    // weakWindow lets the per-item Tapped handler call OpenVmTab on the
     // owning MainWindow without holding a strong cycle. Type is weak_ref of the
     // implementation class (what get_weak() returns), not the projection — the
     // resolved com_ptr derefs directly to the impl so we can call OpenVmTab on
@@ -347,13 +348,14 @@ namespace
             winrt::hstring{ vm.guid }, winrt::hstring{ vm.elementName },
             weakWindow));
 
-        // Double-click → open or focus the tab. Single click stays as
-        // selection only (drives SyncRailSelectionToActive / future flyout
-        // wiring) to avoid accidental tab opens when navigating the rail.
+        // HyprV Hardnd: a single click opens or shows the VM's tab, like the
+        // tabs at the top (it used to take a double click). Tapped, not the
+        // ListView's SelectionChanged: keyboard navigation and the code that
+        // syncs the highlight with the active tab only select, they don't open.
         winrt::hstring guidH{ vm.guid };
-        lvi.DoubleTapped([guidH, weakWindow](
+        lvi.Tapped([guidH, weakWindow](
             winrt::Windows::Foundation::IInspectable const&,
-            Microsoft::UI::Xaml::Input::DoubleTappedRoutedEventArgs const& e)
+            Microsoft::UI::Xaml::Input::TappedRoutedEventArgs const& e)
         {
             e.Handled(true);
             auto win = weakWindow.get();
@@ -367,7 +369,7 @@ namespace
                 display = vmOpt->elementName;
             }
             if (display.empty()) display = std::wstring{ guidH };
-            HyprvAppLog(L"[ui] rail VM double-clicked guid=%s display=%s",
+            HyprvAppLog(L"[ui] rail VM clicked guid=%s display=%s",
                 std::wstring{ guidH }.c_str(), display.c_str());
             win->OpenVmTab(guidH, winrt::hstring{ display });
         });
@@ -2222,7 +2224,7 @@ namespace winrt::hyprv_app::implementation
             row.Children().Append(tb);
 
             // ListViewItem (not a Border) so single-click selection uses the
-            // SAME native highlight as the VM rail. DOUBLE click connects; the
+            // SAME native highlight as the VM rail. A click opens the tab; the
             // ListView's own selection handles the highlight on single click.
             // Mirrors CreateRailItem (the VM rail item builder).
             ListViewItem lvi;
@@ -2232,9 +2234,11 @@ namespace winrt::hyprv_app::implementation
             lvi.MinHeight(26);
             lvi.HorizontalContentAlignment(HorizontalAlignment::Stretch);
             lvi.ContextFlyout(hyprv::app::ui::BuildRemoteHostContextMenu(addrH, weakWindow));
-            lvi.DoubleTapped([addrH, weakWindow](
+            // HyprV Hardnd: single click, like the VM list (the tab waits for
+            // "Connect", so opening it has no side effect).
+            lvi.Tapped([addrH, weakWindow](
                 winrt::Windows::Foundation::IInspectable const&,
-                Input::DoubleTappedRoutedEventArgs const& e)
+                Input::TappedRoutedEventArgs const& e)
             {
                 e.Handled(true);
                 if (auto win = weakWindow.get()) win->OpenRemoteHostTab(addrH);
@@ -2783,7 +2787,7 @@ namespace winrt::hyprv_app::implementation
         // OnRemoteRailSelectionChanged with no AddedItems → returns early).
         if (auto rl = remoteHostsList())
             if (rl.SelectedItem()) rl.SelectedItem(nullptr);
-        HyprvAppLog(L"[ui] rail VM selected guid=%s (single-click — no tab open)",
+        HyprvAppLog(L"[ui] rail VM selected guid=%s",
             std::wstring{ tag }.c_str());
     }
 
@@ -3532,6 +3536,39 @@ namespace winrt::hyprv_app::implementation
         UpdateInfoFlyoutSnapshots(vm);
     }
 
+    void MainWindow::OnRailVmExpanderSizeChanged(Windows::Foundation::IInspectable const&,
+                                                 Microsoft::UI::Xaml::SizeChangedEventArgs const& e)
+    {
+        auto ex = railVmExpander();
+        if (!ex) return;
+        const std::wstring full{ TR(L"Virtual Machines") };
+        // Width the full title needs at the header's font size.
+        Microsoft::UI::Xaml::Controls::TextBlock probe;
+        probe.Text(winrt::hstring{ full });
+        probe.FontSize(ex.FontSize());
+        probe.Measure({ std::numeric_limits<float>::infinity(), std::numeric_limits<float>::infinity() });
+        // Header padding (8 + 8), chevron button (24) and a little air.
+        const double available = e.NewSize().Width - 16.0 - 24.0 - 12.0;
+        const std::wstring want = probe.DesiredSize().Width <= available ? full : std::wstring{ L"VM" };
+        auto current = winrt::unbox_value_or<winrt::hstring>(ex.Header(), L"");
+        if (std::wstring{ current } != want) ex.Header(winrt::box_value(winrt::hstring{ want }));
+    }
+
+    // HyprV Hardnd: fixed scale for the memory graph, like the CPU's 0-100 %:
+    // the memory given to the VM (startup memory; with dynamic memory, the
+    // assigned memory if Hyper-V gave it more). It used to be the highest
+    // value in the history, so the curve always touched the top and the
+    // scale never came back down. Never below a value of the curve.
+    double MainWindow::MemoryChartScaleMb(hyprv::app::vm::VirtualMachine const& vm)
+    {
+        double scale = static_cast<double>(vm.memStartupMb);
+        if (vm.dynamicMemoryEnabled && vm.memoryAssignedMb > scale)
+            scale = static_cast<double>(vm.memoryAssignedMb);
+        for (auto v : vm.memoryHistoryMb)
+            if (v > scale) scale = static_cast<double>(v);
+        return scale > 0 ? scale : 1.0;
+    }
+
     void MainWindow::UpdateInfoFlyoutCharts(hyprv::app::vm::VirtualMachine const& vm)
     {
         if (auto label = flyoutCpuChartLabel())
@@ -3544,8 +3581,7 @@ namespace winrt::hyprv_app::implementation
         auto cpuGreen = Windows::UI::ColorHelper::FromArgb(0xFF, 0x4C, 0xC2, 0x66);
         DrawSparkline(flyoutCpuChart(), vm.cpuHistoryPct, 100.0, cpuGreen);
 
-        uint32_t maxMem = 1;
-        for (auto v : vm.memoryHistoryMb) if (v > maxMem) maxMem = v;
+        const double maxMem = MemoryChartScaleMb(vm);
         if (auto label = flyoutMemoryChartLabel())
         {
             label.Text(winrt::hstring{
@@ -3553,8 +3589,7 @@ namespace winrt::hyprv_app::implementation
                                : std::wstring{ L"-" } });
         }
         auto memBlue = Windows::UI::ColorHelper::FromArgb(0xFF, 0x4C, 0x8B, 0xF5);
-        DrawSparkline(flyoutMemoryChart(), vm.memoryHistoryMb,
-                      static_cast<double>(maxMem), memBlue);
+        DrawSparkline(flyoutMemoryChart(), vm.memoryHistoryMb, maxMem, memBlue);
     }
 
     void MainWindow::UpdateInfoFlyoutAdapters(hyprv::app::vm::VirtualMachine const& vm)
@@ -4288,11 +4323,8 @@ namespace winrt::hyprv_app::implementation
         }
         else if (grid == flyoutMemoryChart())
         {
-            uint32_t maxMem = 1;
-            for (auto v : vmOpt->memoryHistoryMb) if (v > maxMem) maxMem = v;
             auto memBlue = Windows::UI::ColorHelper::FromArgb(0xFF, 0x4C, 0x8B, 0xF5);
-            DrawSparkline(grid, vmOpt->memoryHistoryMb,
-                          static_cast<double>(maxMem), memBlue);
+            DrawSparkline(grid, vmOpt->memoryHistoryMb, MemoryChartScaleMb(*vmOpt), memBlue);
         }
     }
 

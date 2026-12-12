@@ -423,7 +423,9 @@
                                 ToolTipService.ToolTip="Hide this panel (the &#x2630; button at the top left shows it again)">
                             <FontIcon FontFamily="Segoe MDL2 Assets" Glyph="&#xE76B;" FontSize="10" />
                         </Button>
-                        <Expander Header="Virtual Machines"
+                        <Expander x:Name="railVmExpander"
+                                  Header="Virtual Machines"
+                                  SizeChanged="OnRailVmExpanderSizeChanged"
                                   IsExpanded="True"
                                   Margin="4,2,4,1"
                                   Padding="0"

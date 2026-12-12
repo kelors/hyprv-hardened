@@ -29,6 +29,15 @@ All notable changes of this fork compared with upstream
   reconnection; the `HYPRV_TOOLS` disc is mounted and checked; a VM created by the app gets the
   disc. Not tested in CI: an agent inside a real guest (the runner has no VM with an OS).
 
+### Changed
+- **Memory graph** (right panel, Performance): fixed scale, like the CPU's 0-100 %: the memory
+  given to the VM (its startup memory; with dynamic memory, the assigned memory if Hyper-V gave it
+  more). It used to be the highest value of the curve, so the curve always touched the top and the
+  scale never came back down.
+- **Left panel:** one click on a VM (or a remote host) opens or shows its tab, like the tabs at the
+  top; it took a double click. Moving through the list with the keyboard still only selects.
+- **Left panel:** the "Virtual Machines" title becomes "VM" when the panel is too narrow for it.
+
 ### Fixes
 - A virtual switch whose name contains an apostrophe (e.g. "Lab's switch") couldn't be chosen
   for a new VM or a network adapter: its name broke the Hyper-V (WQL) query. Names are now

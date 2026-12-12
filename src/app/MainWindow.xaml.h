@@ -211,6 +211,7 @@ namespace winrt::hyprv_app::implementation
         // fires WM_WINDOWPOSCHANGED → PersistGeometry → clobbers the loaded
         // Settings::m_window before ApplyPersistedGeometry ever reads it.
         void ResolveWindowHwnd();
+        static void ApplyWindowIcon(HWND hwnd);
         void AttachWindowSubclass();
         void ExtendIntoTitleBar();
 

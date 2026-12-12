@@ -384,6 +384,52 @@ jobs:
           } catch { Write-Host "CLIP release run skipped: $_" }
           & .github\scripts\clipboard-test.ps1 -AppExe "$PWD\dist\HyprV Hardnd\HyprV Hardnd.exe" -Label build
 
+      - name: Window icon (taskbar thumbnail / Alt-Tab; published release vs this build)
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          Add-Type @"
+          using System; using System.Runtime.InteropServices;
+          public static class WI {
+            [DllImport("user32.dll")] public static extern IntPtr SendMessageW(IntPtr h, uint m, IntPtr w, IntPtr l);
+          }
+          "@
+          function IconCheck($exe, $label) {
+            Get-Process 'HyprV Hardnd' -ErrorAction SilentlyContinue | Stop-Process -Force
+            $p = Start-Process -FilePath $exe -PassThru
+            Start-Sleep -Seconds 15
+            $p.Refresh(); $h = $p.MainWindowHandle
+            $big   = [WI]::SendMessageW($h, 0x7F, [IntPtr]1, [IntPtr]0)   # WM_GETICON, ICON_BIG
+            $small = [WI]::SendMessageW($h, 0x7F, [IntPtr]0, [IntPtr]0)   # WM_GETICON, ICON_SMALL
+            $ok = ($h -ne [IntPtr]::Zero) -and ($big -ne [IntPtr]::Zero) -and ($small -ne [IntPtr]::Zero)
+            Write-Host "WINICON $label hwnd=$h big=$big small=$small -> $(if ($ok) { 'OK' } else { 'MISSING' })"
+            foreach ($pair in @(@('small', $small), @('big', $big))) {
+              if ($pair[1] -eq [IntPtr]::Zero) { continue }
+              $name = "winicon-$label-$($pair[0])"
+              $bmp = [System.Drawing.Icon]::FromHandle($pair[1]).ToBitmap()
+              Write-Host "WINICON $label $($pair[0]) size=$($bmp.Width)x$($bmp.Height)"
+              $bmp.Save("$env:RUNNER_TEMP\$name.png", [System.Drawing.Imaging.ImageFormat]::Png); $bmp.Dispose()
+              $b64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes("$env:RUNNER_TEMP\$name.png"))
+              Write-Host "PNGBEGIN $name"
+              for ($i = 0; $i -lt $b64.Length; $i += 4000) { Write-Host ("PNG " + $b64.Substring($i, [Math]::Min(4000, $b64.Length - $i))) }
+              Write-Host "PNGEND $name"
+            }
+            Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+            Start-Sleep -Seconds 2
+          }
+          $rel = "$env:RUNNER_TEMP\icon-release"
+          try {
+            $all = Invoke-RestMethod "https://api.github.com/repos/${{ github.repository }}/releases" -Headers @{ Authorization = "Bearer ${{ github.token }}" }
+            $tag = ($all | ForEach-Object { $_ } | Where-Object { $_.assets.name -contains 'HyprV-Hardnd-x64.zip' } | Select-Object -First 1).tag_name
+            Invoke-WebRequest "https://github.com/${{ github.repository }}/releases/download/$tag/HyprV-Hardnd-x64.zip" -OutFile "$rel.zip"
+            Expand-Archive "$rel.zip" $rel -Force
+            $oldExe = (Get-ChildItem $rel -Recurse -Filter 'HyprV Hardnd.exe' | Select-Object -First 1).FullName
+            Write-Host "WINICON published release: $tag"
+            IconCheck $oldExe "release"
+          } catch { Write-Host "WINICON release run skipped: $_" }
+          IconCheck "$PWD\dist\HyprV Hardnd\HyprV Hardnd.exe" "build"
+
       - name: README screenshot (dark theme, panels open, sample VM)
         continue-on-error: true
         shell: pwsh

@@ -24,6 +24,8 @@
 #include <commctrl.h>                   // SetWindowSubclass
 #include <shellapi.h>                   // Shell_NotifyIconW (notification-area icon)
 #include <limits>
+#include <mutex>
+#include <vector>
 
 #include <winrt/Microsoft.UI.Windowing.h>
 #include <winrt/Microsoft.UI.h>                  // WindowId
@@ -760,6 +762,38 @@ namespace winrt::hyprv_app::implementation
         if (!native) { HyprvAppLog(L"[main] no IWindowNative"); return; }
         native->get_WindowHandle(&m_windowHwnd);
         if (!m_windowHwnd) { HyprvAppLog(L"[main] null window HWND"); return; }
+        ApplyWindowIcon(m_windowHwnd);
+    }
+
+    // HyprV Hardnd: a WinUI 3 window doesn't take the exe's icon. The taskbar
+    // button still shows it (read from hyprv.exe), but the taskbar thumbnail
+    // header and Alt-Tab use the WINDOW's own icon, which was never set, so
+    // Windows drew its generic one. Give every window (primary and torn-off)
+    // the app icon (resource 101) at the sizes its monitor's DPI wants.
+    // Icons are cached per size and kept for the process lifetime: windows
+    // share them, so none is destroyed while a window may still use it.
+    void MainWindow::ApplyWindowIcon(HWND hwnd)
+    {
+        if (!hwnd) return;
+        static std::mutex lock;
+        static std::vector<std::pair<int, HICON>> cache;
+        auto iconOfSize = [](int px) -> HICON {
+            std::lock_guard<std::mutex> g(lock);
+            for (auto const& [size, icon] : cache)
+                if (size == px) return icon;
+            HICON icon = nullptr;
+            if (FAILED(LoadIconWithScaleDown(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(101), px, px, &icon)))
+                icon = nullptr;
+            if (icon) cache.emplace_back(px, icon);
+            return icon;
+        };
+        UINT dpi = GetDpiForWindow(hwnd);
+        if (!dpi) dpi = USER_DEFAULT_SCREEN_DPI;
+        HICON bigIcon   = iconOfSize(GetSystemMetricsForDpi(SM_CXICON, dpi));
+        HICON smallIcon = iconOfSize(GetSystemMetricsForDpi(SM_CXSMICON, dpi));
+        if (bigIcon)   SendMessageW(hwnd, WM_SETICON, ICON_BIG, reinterpret_cast<LPARAM>(bigIcon));
+        if (smallIcon) SendMessageW(hwnd, WM_SETICON, ICON_SMALL, reinterpret_cast<LPARAM>(smallIcon));
+        if (!bigIcon || !smallIcon) HyprvAppLog(L"[main] window icon not loaded (big=%p small=%p dpi=%u)", bigIcon, smallIcon, dpi);
     }
 
     void MainWindow::AttachWindowSubclass()
@@ -1178,6 +1212,8 @@ namespace winrt::hyprv_app::implementation
         // Refresh on WM_WINDOWPOSCHANGED (covers both moves and resizes) and
         // WM_DPICHANGED. Routed to the currently-active tab; others stay
         // hidden so their popup position doesn't matter.
+        if (msg == WM_DPICHANGED)
+            ApplyWindowIcon(hwnd);   // icon sizes follow the new monitor's DPI
         if (msg == WM_WINDOWPOSCHANGED || msg == WM_DPICHANGED)
         {
             auto* self = reinterpret_cast<MainWindow*>(refData);

@@ -3,6 +3,19 @@
 All notable changes of this fork compared with upstream
 [jxy-s/hyprv](https://github.com/jxy-s/hyprv) (based on upstream commit `26ffce7`).
 
+## [v1.9.5-hardened] - 2026-12-13
+
+### Fixed
+- **Window icon.** The app never gave its windows an icon (already the case in the original
+  hyprv): the taskbar button showed the logo, read from the exe, but the taskbar thumbnail
+  header and Alt-Tab showed Windows' generic icon. Every window, including one made by
+  dragging a tab out, now carries the app icon at the sizes its screen's DPI calls for,
+  updated when it moves to a screen with a different DPI.
+
+### CI
+- New check: the main window's icons (big and small) are read back with `WM_GETICON`, on the
+  published release and on the build.
+
 ## [v1.9.4-hardened] - 2026-12-12
 
 A clean base before feedback-driven fixes: logo finished, full review, fixes below. (The

@@ -40,7 +40,10 @@ during a full review of the code. See the [CHANGELOG](CHANGELOG.md) for details.
 - **Non-English Windows:** VMs no longer all show "Not running".
 - **Reliability:** failed Hyper-V operations are reported, no more freezes or crashes in the
   identified cases, the settings dialog no longer replays changes.
-- **Distribution:** a plain zip, no installer, no auto-update.
+- **Added:** French interface, VM cloning (full or linked, VMware / VirtualBox style),
+  automatic folders for new VMs (`<location>\<name>\Disks`), keep running in the
+  notification area, in-app updates (installed version).
+- **Distribution:** an installer (recommended) or a portable zip, with SHA-256 sums.
 
 ### Download and run
 
@@ -96,7 +99,8 @@ don't have this feature: install 1.5.0 manually once.
 
 GitHub Actions builds every push ([workflow](.github/workflows/build.yml)): Visual Studio 2026,
 `msbuild hyprv.slnx -p:Configuration=Release -p:Platform=x64 -p:WindowsPackageType=None
--p:WindowsAppSDKSelfContained=true`. Publishing a GitHub Release (tag `v*`) builds the zip and attaches it with its SHA-256 sums.
+-p:WindowsAppSDKSelfContained=true`. Publishing a GitHub Release (tag `v*`) builds the installer and the zip and attaches them with
+their SHA-256 sums.
 
 ---
 
@@ -119,8 +123,11 @@ les bugs trouvés lors d'une relecture complète du code. Le détail est dans le
   « Not running ».
 - **Fiabilité :** les échecs d'opérations Hyper-V sont signalés, plus de gel ni de plantage
   dans les cas identifiés, la fenêtre de paramètres ne rejoue plus des modifications.
-- **Distribution :** un simple zip à décompresser, sans installation et sans mise à jour
-  automatique.
+- **Ajouts :** interface en français, clonage de VM (complet ou lié, comme VMware /
+  VirtualBox), dossiers automatiques pour les nouvelles VM (`<emplacement>\<nom>\Disks`),
+  fonctionnement en arrière-plan dans la zone de notification, mises à jour depuis l'appli
+  (version installée).
+- **Distribution :** un installeur (recommandé) ou un zip portable, avec les sommes SHA-256.
 
 ### Télécharger et lancer
 

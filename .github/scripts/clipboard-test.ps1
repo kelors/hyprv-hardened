@@ -100,6 +100,19 @@ $p = Start-Process -FilePath $AppExe -PassThru
 try {
     # Wait for the session: answer a credential prompt / identity warning if one shows.
     $root = [System.Windows.Automation.AutomationElement]::RootElement
+    # The restored Remote host tab waits for a click on "Connect".
+    Start-Sleep -Seconds 12
+    $appWin = $root.FindFirst([System.Windows.Automation.TreeScope]::Children,
+        (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ProcessIdProperty, $p.Id)))
+    $connect = $null
+    if ($appWin) {
+        $connect = $appWin.FindFirst([System.Windows.Automation.TreeScope]::Descendants,
+            (New-Object System.Windows.Automation.AndCondition(
+                (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::NameProperty, 'Connect')),
+                (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button)))))
+    }
+    if ($connect) { $connect.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Write-Host "CLIP $Label clicked Connect" }
+    else { Write-Host "CLIP $Label no Connect button found" }
     $deadline = (Get-Date).AddSeconds(150)
     $sessionUp = $false
     while ((Get-Date) -lt $deadline) {

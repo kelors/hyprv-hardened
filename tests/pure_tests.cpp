@@ -85,6 +85,13 @@ static void TestNormPath()
     CHECK(NormPath(L"C:/VMs/Disk.VHDX") == NormPath(L"c:\\vms\\disk.vhdx"));
 }
 
+static void TestWql()
+{
+    CHECK(WqlStringContent(L"Default Switch") == L"Default Switch");
+    CHECK(WqlStringContent(L"David's switch") == L"David\\'s switch");
+    CHECK(WqlStringContent(L"a\\b") == L"a\\\\b");
+}
+
 static void TestVersions()
 {
     std::array<int, 4> v{};
@@ -119,6 +126,7 @@ int main()
     TestInstanceIds();
     TestCimXml();
     TestNormPath();
+    TestWql();
     TestVersions();
     TestSha256Sums();
     std::printf("%d checks, %d failures\n", g_checks, g_failures);

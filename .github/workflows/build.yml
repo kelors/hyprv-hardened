@@ -3,7 +3,8 @@
 #  - every push / manual run: build + checks, zip uploaded as a workflow artifact
 #  - a GitHub Release published from the web UI (tag "v*"): same build, then the zip and
 #    SHA-256 sums are attached to that release
-# No MSIX, no signing, no auto-update.
+# No MSIX, no code signing. The app's own updater downloads the installer from the latest
+# release and checks it against SHA256SUMS.txt before running it.
 name: build
 
 on:
@@ -263,8 +264,8 @@ jobs:
           # Published release first (expected to show the bug if it is in the client), then this build.
           $rel = "$env:RUNNER_TEMP\clip-release"
           try {
-            $tag = (Invoke-RestMethod "https://api.github.com/repos/${{ github.repository }}/releases" -Headers @{ Authorization = "Bearer ${{ github.token }}" } |
-                    Where-Object { $_.assets.name -contains 'HyprV-Hardnd-x64.zip' } | Select-Object -First 1).tag_name
+            $all = Invoke-RestMethod "https://api.github.com/repos/${{ github.repository }}/releases" -Headers @{ Authorization = "Bearer ${{ github.token }}" }
+            $tag = ($all | ForEach-Object { $_ } | Where-Object { $_.assets.name -contains 'HyprV-Hardnd-x64.zip' } | Select-Object -First 1).tag_name
             Invoke-WebRequest "https://github.com/${{ github.repository }}/releases/download/$tag/HyprV-Hardnd-x64.zip" -OutFile "$rel.zip"
             Expand-Archive "$rel.zip" $rel -Force
             $oldExe = (Get-ChildItem $rel -Recurse -Filter 'HyprV Hardnd.exe' | Select-Object -First 1).FullName
@@ -407,6 +408,8 @@ jobs:
             function SetVal($id, $v) { (ById $id).GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($v); Start-Sleep -Milliseconds 800 }
             function GetVal($id) { return (ById $id).GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value }
             try {
+              # A switch whose name has an apostrophe (broke the WQL query before 1.8.3).
+              try { New-VMSwitch -Name "Lab's switch" -SwitchType Internal -ErrorAction Stop | Out-Null } catch { Write-Host "NEWVM switch not created: $_" }
               $nv = FindByName "New VM"
               if (-not $nv) { throw "New VM button not found" }
               ClickAt $nv $false
@@ -429,6 +432,15 @@ jobs:
               $f = GetVal "vmLocationBox"; $d = GetVal "diskPathBox"
               Write-Host "NEWVM after clearing: folder='$f' disk='$d'"
               if ($f -ne "C:\HVTest\Lab VM") { throw "clearing did not restore automatic" }
+              try {
+                $sw = ById "switchCombo"
+                $sw.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Expand()
+                Start-Sleep -Seconds 1
+                $it = FindByName "Lab's switch"
+                $it.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
+                Start-Sleep -Milliseconds 800
+                Write-Host "NEWVM switch selected: $((ById 'switchCombo').GetCurrentPattern([System.Windows.Automation.SelectionPattern]::Pattern).Current.GetSelection() | ForEach-Object { $_.Current.Name })"
+              } catch { Write-Host "NEWVM switch selection failed: $_" }
               [W32b]::SetCursorPos(5, 5) | Out-Null
               $bmp = New-Object System.Drawing.Bitmap $w, $hh
               $g = [System.Drawing.Graphics]::FromImage($bmp)
@@ -455,6 +467,7 @@ jobs:
               if ($mem.Startup -ne 2048MB -or -not $mem.DynamicMemoryEnabled) { throw "memory settings not applied" }
               $vhd = (Get-VMHardDiskDrive -VM $nvm).Path
               $size = (Get-VHD $vhd).Size / 1GB
+              Write-Host "NEWVM network: $((Get-VMNetworkAdapter -VM $nvm).SwitchName -join ';')"
               Write-Host "NEWVM created: path=$($nvm.Path) cfg=$($nvm.ConfigurationLocation) vhd=$vhd size=${size}GB"
               Get-ChildItem -Recurse "C:\HVTest\Lab VM" -Name | ForEach-Object { Write-Host "  tree: $_" }
               if ($nvm.Path -ne "C:\HVTest\Lab VM" -or $vhd -ne "C:\HVTest\Lab VM\Disks\Lab VM.vhdx" -or $size -ne 128) { throw "unexpected layout" }
@@ -487,6 +500,7 @@ jobs:
               Write-Host "TABS OK"
             } catch { Write-Host "TABS FAILED: $_"; Get-Content "$env:LOCALAPPDATA\hyprv\hyprv.log" -Tail 15 -ErrorAction SilentlyContinue }
             try { Get-VM -Name "Lab VM" -ErrorAction Stop | Remove-VM -Force } catch {}
+            try { Remove-VMSwitch -Name "Lab's switch" -Force -ErrorAction Stop } catch {}
             Stop-Process -Id $p.Id -Force
           } finally {
             Set-ItemProperty $cn -Name ComputerName -Value $oldName
@@ -607,7 +621,9 @@ jobs:
           } >> notes.md
           cat notes.md
 
-      - uses: softprops/action-gh-release@v3
+      # Third-party action with write access to the releases: pinned to a commit
+      # (v3.0.5), so a moved tag can't change what runs here.
+      - uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
           name: HyprV Hardnd ${{ github.ref_name }}
           body_path: notes.md

@@ -5084,7 +5084,7 @@ namespace hyprv::app::vm
             {
                 std::wstring swWql =
                     L"SELECT * FROM Msvm_VirtualEthernetSwitch "
-                    L"WHERE ElementName='" + switchName + L"'";
+                    L"WHERE ElementName='" + hyprv::pure::WqlStringContent(switchName) + L"'";
                 auto swRows = m_scope->Query(swWql.c_str());
                 if (swRows.empty())
                 {
@@ -5518,7 +5518,7 @@ namespace hyprv::app::vm
             {
                 auto swRows = m_scope->Query(
                     (L"SELECT * FROM Msvm_VirtualEthernetSwitch "
-                     L"WHERE ElementName='" + switchName + L"'").c_str());
+                     L"WHERE ElementName='" + hyprv::pure::WqlStringContent(switchName) + L"'").c_str());
                 if (swRows.empty())
                 {
                     HyprvAppLog(L"[vmm] AddNetworkAdapter: switch not found name=%s",

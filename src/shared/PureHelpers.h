@@ -145,6 +145,21 @@ namespace hyprv::pure
         return {};
     }
 
+    // Contents of a WQL string literal ('...'): backslash is the escape
+    // character, so \ and ' must be escaped. Used for user-chosen names
+    // (e.g. a virtual switch called "David's switch" broke the query).
+    inline std::wstring WqlStringContent(std::wstring const& s)
+    {
+        std::wstring out;
+        out.reserve(s.size() + 4);
+        for (wchar_t c : s)
+        {
+            if (c == L'\\' || c == L'\'') out += L'\\';
+            out += c;
+        }
+        return out;
+    }
+
     // Normalise a file path for comparison: '/' -> '\', lower-case.
     inline std::wstring NormPath(std::wstring p)
     {

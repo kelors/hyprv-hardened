@@ -781,9 +781,12 @@ namespace winrt::hyprv_app::implementation
             std::lock_guard<std::mutex> g(lock);
             for (auto const& [size, icon] : cache)
                 if (size == px) return icon;
-            HICON icon = nullptr;
-            if (FAILED(LoadIconWithScaleDown(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(101), px, px, &icon)))
-                icon = nullptr;
+            // LoadImageW (user32), not LoadIconWithScaleDown: that one only
+            // exists in comctl32 v6, which app.manifest doesn't ask for, so
+            // importing it stops hyprv.exe from loading at all. The .ico has
+            // its own image for every usual size, so no scaling is needed.
+            HICON icon = static_cast<HICON>(LoadImageW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(101),
+                IMAGE_ICON, px, px, LR_DEFAULTCOLOR));
             if (icon) cache.emplace_back(px, icon);
             return icon;
         };

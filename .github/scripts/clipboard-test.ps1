@@ -87,8 +87,17 @@ cmdkey /generic:"TERMSRV/$server" /user:"$server\$user" /pass:"$pw" | Out-Null
 Set-Content "$work\get.ps1" "Get-Clipboard -Raw | Set-Content -Path '$work\from-host.txt' -Encoding utf8"
 Set-Content "$work\put.ps1" "param([string]`$t) Set-Clipboard -Value `$t; 'done' | Set-Content -Path '$work\put-done.txt'"
 function RunInSession([string]$taskName, [string]$arguments) {
-    schtasks /create /tn $taskName /tr "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden $arguments" /sc once /st 23:59 /ru "$server\$user" /rp "$pw" /it /f | Out-Null
-    schtasks /run /tn $taskName | Out-Null
+    # "Run only when the user is logged on" (interactive token): runs inside the
+    # test user's RDP session, no stored password (no batch-logon right needed).
+    try {
+        $act = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden $arguments"
+        $prn = New-ScheduledTaskPrincipal -UserId "$server\$user" -LogonType Interactive -RunLevel Limited
+        Register-ScheduledTask -TaskName $taskName -Action $act -Principal $prn -Force -ErrorAction Stop | Out-Null
+        Start-ScheduledTask -TaskName $taskName -ErrorAction Stop
+    } catch { Write-Host "CLIP task $taskName failed: $_" }
+}
+function TaskResult([string]$taskName) {
+    try { $i = Get-ScheduledTaskInfo -TaskName $taskName -ErrorAction Stop; "lastResult=0x{0:X} lastRun={1}" -f $i.LastTaskResult, $i.LastRunTime } catch { "no info: $_" }
 }
 
 # ---- App settings: one Remote host tab to this machine ----------------------
@@ -174,7 +183,7 @@ try {
     $d = (Get-Date).AddSeconds(30)
     while (-not (Test-Path "$work\from-host.txt") -and (Get-Date) -lt $d) { Start-Sleep -Seconds 1 }
     $got1 = if (Test-Path "$work\from-host.txt") { (Get-Content "$work\from-host.txt" -Raw).Trim() } else { '<no file>' }
-    Write-Host "CLIP $Label host->session sent='$t1' read='$got1'"
+    Write-Host "CLIP $Label host->session sent='$t1' read='$got1' ($(TaskResult 'hvclip-get'))"
     if ($got1 -eq $t1) { $hostToSession = 'OK' }
 
     # session -> host
@@ -187,7 +196,7 @@ try {
     Start-Sleep -Seconds 4
     $got2 = (Get-Clipboard -Raw)
     if ($got2) { $got2 = $got2.Trim() }
-    Write-Host "CLIP $Label session->host sent='$t2' read='$got2'"
+    Write-Host "CLIP $Label session->host sent='$t2' read='$got2' (put done: $(Test-Path "$work\put-done.txt"); $(TaskResult 'hvclip-put'))"
     if ($got2 -eq $t2) { $sessionToHost = 'OK' }
 } catch {
     Write-Host "CLIP $Label error: $_"

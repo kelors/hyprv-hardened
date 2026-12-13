@@ -27,7 +27,6 @@
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
   <PropertyGroup Label="Configuration">
     <ConfigurationType>Application</ConfigurationType>
-    <!-- Match hyprv's toolset autodetection: v145 under VS 2026+, v143 otherwise. -->
     <!-- The toolset of whatever Visual Studio builds this (v143 for VS 2022, v145
          for VS 2026, and the next one's own), not a list that a new VS outgrows. -->
     <PlatformToolset Condition="'$(DefaultPlatformToolset)' != ''">$(DefaultPlatformToolset)</PlatformToolset>

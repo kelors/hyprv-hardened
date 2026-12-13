@@ -261,6 +261,77 @@ jobs:
           }
           & $exe --listen-check "$env:RUNNER_TEMP\listen-admin.txt"; Write-Host "GUEST listen as administrator: $(Get-Content "$env:RUNNER_TEMP\listen-admin.txt")"
 
+      - name: Without administrator rights (a "Hyper-V Administrators" member does what the app does)
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          # Since 1.9.7 the app normally runs unelevated (account in "Hyper-V
+          # Administrators"). Besides Hyper-V's own calls, it touches files itself:
+          # New VM folders, the clone script (export/import, hard links, differencing
+          # disks) and deleting a VM's disks. Done here by a real non-admin member.
+          $work = 'C:\HVUnelev'
+          New-Item -ItemType Directory -Force $work | Out-Null
+          icacls $work /grant 'Everyone:(OI)(CI)M' | Out-Null
+          Copy-Item src\resources\clone-vm.ps1 "$work\clone-vm.ps1"
+          $vmPath = (Get-VMHost).VirtualMachinePath
+          $vhdPath = (Get-VMHost).VirtualHardDiskPath
+          Write-Host "UNELEV host paths: VMs '$vmPath', disks '$vhdPath'"
+          @'
+          $ErrorActionPreference = 'Stop'
+          $log = 'C:\HVUnelev\result.txt'
+          function R($step, [scriptblock]$b) {
+            try { $r = & $b; Add-Content $log "UNELEV $step OK $r" } catch { Add-Content $log "UNELEV $step FAILED $($_.Exception.Message)" }
+          }
+          $id = [Security.Principal.WindowsIdentity]::GetCurrent()
+          $elev = (New-Object Security.Principal.WindowsPrincipal $id).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+          Add-Content $log "UNELEV user $($id.Name) elevated=$elev"
+          $vmPath = (Get-VMHost).VirtualMachinePath
+          $vhdPath = (Get-VMHost).VirtualHardDiskPath
+          R 'new-vm-folder (host default VM path)' { New-Item -ItemType Directory -Force (Join-Path $vmPath 'unelev-src') | Out-Null }
+          R 'new-vm-folder (host default disk path)' { New-Item -ItemType Directory -Force (Join-Path $vhdPath 'unelev-src') | Out-Null }
+          R 'new-vhd' { New-VHD -Path (Join-Path $vhdPath 'unelev-src\src.vhdx') -SizeBytes 1GB -Dynamic | Out-Null }
+          R 'new-vm' { New-VM -Name 'unelev-src' -Generation 2 -MemoryStartupBytes 512MB -VHDPath (Join-Path $vhdPath 'unelev-src\src.vhdx') -Path $vmPath | Out-Null }
+          $src = Get-VM -Name 'unelev-src'
+          $script = Get-Content -Raw 'C:\HVUnelev\clone-vm.ps1'
+          $boot = '[Console]::OutputEncoding=[Text.Encoding]::UTF8; $s=[Console]::In.ReadToEnd(); & ([scriptblock]::Create($s))'
+          $enc = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($boot))
+          foreach ($linked in @($false, $true)) {
+            $name = if ($linked) { 'unelev-linked' } else { 'unelev-full' }
+            R "clone ($name)" {
+              $env:HYPRV_CLONE = (@{ sourceId = "$($src.Id)"; name = $name; linked = $linked; includeSnapshots = $false; newMacs = $true; destination = ''; start = $false } | ConvertTo-Json -Compress)
+              $out = $script | & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand $enc
+              $ok = $out | Where-Object { $_ -like '@@OK *' } | Select-Object -First 1
+              if (-not $ok) { throw (($out | Where-Object { $_ -like '@@ERROR *' -or $_ -like '@@WARN *' }) -join ' | ') }
+              $ok
+            }
+          }
+          foreach ($name in @('unelev-full', 'unelev-linked')) {
+            R "delete VM and its disks like the app ($name)" {
+              $vm = Get-VM -Name $name -ErrorAction SilentlyContinue
+              if (-not $vm) { throw 'no clone' }
+              $files = @($vm | Get-VMHardDiskDrive | ForEach-Object { $_.Path })
+              Remove-VM -VM $vm -Force
+              foreach ($f in $files) { Remove-Item -LiteralPath $f -Force }
+              "$($files.Count) disk file(s) deleted"
+            }
+          }
+          '@ | Set-Content "$work\run.ps1" -Encoding utf8
+          $pw = 'Hv1!' + [Guid]::NewGuid().ToString('N').Substring(0, 16)
+          net user hvunelev $pw /add /y | Out-Null
+          $grp = (New-Object Security.Principal.SecurityIdentifier 'S-1-5-32-578').Translate([Security.Principal.NTAccount]).Value.Split('\')[-1]
+          net localgroup $grp hvunelev /add | Out-Null
+          $cred = New-Object System.Management.Automation.PSCredential("$env:COMPUTERNAME\hvunelev", (ConvertTo-SecureString $pw -AsPlainText -Force))
+          try {
+            Start-Process -FilePath "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "$work\run.ps1" -Credential $cred -WorkingDirectory $work -Wait -WindowStyle Hidden -LoadUserProfile
+          } catch { Write-Host "UNELEV could not start as hvunelev: $_" }
+          if (Test-Path "$work\result.txt") { Get-Content "$work\result.txt" | ForEach-Object { Write-Host $_ } } else { Write-Host "UNELEV no result" }
+          # Clean up as administrator.
+          foreach ($n in @('unelev-src', 'unelev-full', 'unelev-linked')) {
+            $vm = Get-VM -Name $n -ErrorAction SilentlyContinue
+            if ($vm) { $f = @($vm | Get-VMHardDiskDrive | ForEach-Object { $_.Path }); Get-VMSnapshot -VM $vm | Remove-VMSnapshot -ErrorAction SilentlyContinue; Remove-VM -VM $vm -Force; $f | ForEach-Object { Remove-Item -LiteralPath $_ -Force -ErrorAction SilentlyContinue } }
+          }
+          net user hvunelev /delete | Out-Null
+
       - name: Smoke test (the app must start and stay up for 15 s)
         shell: pwsh
         run: |
@@ -710,7 +781,9 @@ jobs:
                 $afterW = (AppWindows).Count
                 Write-Host "DRAG windows after: $afterW"
                 Get-Content "$env:LOCALAPPDATA\hyprv\hyprv.log" -ErrorAction SilentlyContinue | Select-String '\[tear\]|drag|Drag' | Select-Object -Last 15 | ForEach-Object { Write-Host "  log: $_" }
-                if ($afterW -gt $before) { Write-Host "DRAG tear-out OK" } else { Write-Host "DRAG tear-out FAILED" }
+                # CI runs the app elevated, where Windows' drag-and-drop doesn't work
+                # (microsoft-ui-xaml #7690): no new window is the expected result here.
+                if ($afterW -gt $before) { Write-Host "DRAG tear-out: new window" } else { Write-Host "DRAG tear-out: no new window (expected: the app is elevated in CI)" }
               } catch { Write-Host "DRAG FAILED: $_" }
             } catch { Write-Host "TABS FAILED: $_"; Get-Content "$env:LOCALAPPDATA\hyprv\hyprv.log" -Tail 15 -ErrorAction SilentlyContinue }
             try { Get-VM -Name "Lab VM" -ErrorAction Stop | Remove-VM -Force } catch {}

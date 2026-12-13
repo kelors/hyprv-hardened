@@ -225,11 +225,14 @@ begin
   // Only a SID (S-1-...) is ever passed on.
   if (Length(Sid) < 8) or (Copy(Sid, 1, 4) <> 'S-1-') or (Pos('''', Sid) > 0) or (Pos('"', Sid) > 0) or (Pos(' ', Sid) > 0) then
     Exit;
-  Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
+  // Output (member before / after) goes to the uninstall log.
+  ExecAndLogOutput(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
     '-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "' +
     'try { $g = (New-Object Security.Principal.SecurityIdentifier ''S-1-5-32-578'').Translate([Security.Principal.NTAccount]).Value.Split(''\'')[-1]; ' +
-    '$grp = [ADSI](''WinNT://./'' + $g + '',group''); if ($grp.IsMember(''WinNT://' + Sid + ''')) { $grp.Remove(''WinNT://' + Sid + ''') } } catch { exit 1 }"',
-    '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+    '$grp = [ADSI](''WinNT://./'' + $g + '',group''); $m = $grp.IsMember(''WinNT://' + Sid + '''); Write-Output (''group='' + $g + '' member before='' + $m); ' +
+    'if ($m) { $grp.Remove(''WinNT://' + Sid + ''') }; ' +
+    'Write-Output (''member after='' + ([ADSI](''WinNT://./'' + $g + '',group'')).IsMember(''WinNT://' + Sid + ''')) } catch { Write-Output $_.Exception.Message; exit 1 }"',
+    '', SW_HIDE, ewWaitUntilTerminated, ResultCode, nil);
   Log(Format('Removed from Hyper-V Administrators (exit %d): %s', [ResultCode, Sid]));
   if not RegDeleteValue(HKLM, HvKey, HvAddedValue) then
     Log('Could not delete the registry note ' + HvKey + '\' + HvAddedValue);

@@ -284,7 +284,9 @@ jobs:
           }
           $id = [Security.Principal.WindowsIdentity]::GetCurrent()
           $elev = (New-Object Security.Principal.WindowsPrincipal $id).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
-          Add-Content $log "UNELEV user $($id.Name) elevated=$elev"
+          Add-Content $log "UNELEV user $($id.Name) elevated=$elev groups=$(($id.Groups | Where-Object { $_.Value -eq 'S-1-5-32-578' }).Value)"
+          trap { Add-Content $log "UNELEV stopped: $($_.Exception.GetType().FullName): $($_.Exception.Message)"; break }
+          R 'get-vmhost' { (Get-VMHost).Name }
           $vmPath = (Get-VMHost).VirtualMachinePath
           $vhdPath = (Get-VMHost).VirtualHardDiskPath
           R 'new-vm-folder (host default VM path)' { New-Item -ItemType Directory -Force (Join-Path $vmPath 'unelev-src') | Out-Null }

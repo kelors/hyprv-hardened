@@ -279,27 +279,27 @@ jobs:
           @'
           $ErrorActionPreference = 'Stop'
           $log = 'C:\HVUnelev\result.txt'
-          function R($step, [scriptblock]$b) {
+          function Step($step, [scriptblock]$b) {   # not "R": that is a built-in alias (Invoke-History)
             try { $r = & $b; Add-Content $log "UNELEV $step OK $r" } catch { Add-Content $log "UNELEV $step FAILED $($_.Exception.Message)" }
           }
           $id = [Security.Principal.WindowsIdentity]::GetCurrent()
           $elev = (New-Object Security.Principal.WindowsPrincipal $id).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
           Add-Content $log "UNELEV user $($id.Name) elevated=$elev groups=$(($id.Groups | Where-Object { $_.Value -eq 'S-1-5-32-578' }).Value)"
           trap { Add-Content $log "UNELEV stopped: $($_.Exception.GetType().FullName): $($_.Exception.Message)"; break }
-          R 'get-vmhost' { (Get-VMHost).Name }
+          Step 'get-vmhost' { (Get-VMHost).Name }
           $vmPath = (Get-VMHost).VirtualMachinePath
           $vhdPath = (Get-VMHost).VirtualHardDiskPath
-          R 'new-vm-folder (host default VM path)' { New-Item -ItemType Directory -Force (Join-Path $vmPath 'unelev-src') | Out-Null }
-          R 'new-vm-folder (host default disk path)' { New-Item -ItemType Directory -Force (Join-Path $vhdPath 'unelev-src') | Out-Null }
-          R 'new-vhd' { New-VHD -Path (Join-Path $vhdPath 'unelev-src\src.vhdx') -SizeBytes 1GB -Dynamic | Out-Null }
-          R 'new-vm' { New-VM -Name 'unelev-src' -Generation 2 -MemoryStartupBytes 512MB -VHDPath (Join-Path $vhdPath 'unelev-src\src.vhdx') -Path $vmPath | Out-Null }
+          Step 'new-vm-folder (host default VM path)' { New-Item -ItemType Directory -Force (Join-Path $vmPath 'unelev-src') | Out-Null }
+          Step 'new-vm-folder (host default disk path)' { New-Item -ItemType Directory -Force (Join-Path $vhdPath 'unelev-src') | Out-Null }
+          Step 'new-vhd' { New-VHD -Path (Join-Path $vhdPath 'unelev-src\src.vhdx') -SizeBytes 1GB -Dynamic | Out-Null }
+          Step 'new-vm' { New-VM -Name 'unelev-src' -Generation 2 -MemoryStartupBytes 512MB -VHDPath (Join-Path $vhdPath 'unelev-src\src.vhdx') -Path $vmPath | Out-Null }
           $src = Get-VM -Name 'unelev-src'
           $script = Get-Content -Raw 'C:\HVUnelev\clone-vm.ps1'
           $boot = '[Console]::OutputEncoding=[Text.Encoding]::UTF8; $s=[Console]::In.ReadToEnd(); & ([scriptblock]::Create($s))'
           $enc = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($boot))
           foreach ($linked in @($false, $true)) {
             $name = if ($linked) { 'unelev-linked' } else { 'unelev-full' }
-            R "clone ($name)" {
+            Step "clone ($name)" {
               $env:HYPRV_CLONE = (@{ sourceId = "$($src.Id)"; name = $name; linked = $linked; includeSnapshots = $false; newMacs = $true; destination = ''; start = $false } | ConvertTo-Json -Compress)
               $out = $script | & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand $enc
               $ok = $out | Where-Object { $_ -like '@@OK *' } | Select-Object -First 1
@@ -308,7 +308,7 @@ jobs:
             }
           }
           foreach ($name in @('unelev-full', 'unelev-linked')) {
-            R "delete VM and its disks like the app ($name)" {
+            Step "delete VM and its disks like the app ($name)" {
               $vm = Get-VM -Name $name -ErrorAction SilentlyContinue
               if (-not $vm) { throw 'no clone' }
               $files = @($vm | Get-VMHardDiskDrive | ForEach-Object { $_.Path })

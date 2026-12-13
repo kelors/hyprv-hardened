@@ -9,6 +9,7 @@
 #include <initguid.h>         // define the HV_GUID_* constants of hvsocket.h here
 #include <hvsocket.h>
 #include "GuestBridge.h"
+#include "PureHelpers.h"
 
 #include <atomic>
 #include <cstdio>
@@ -98,6 +99,27 @@ static bool RecvText(SOCKET s, std::wstring& out, MsgType want = MsgType::ClipTe
     return PayloadToText(p, out);
 }
 
+// Like RecvText, but skips frames of other types until `want` arrives or time runs out.
+static bool RecvTyped(SOCKET s, std::wstring& out, MsgType want, int ms)
+{
+    const ULONGLONG end = GetTickCount64() + ms;
+    while (GetTickCount64() < end)
+    {
+        if (!Readable(s, static_cast<int>(end - GetTickCount64()))) return false;
+        MsgType t{};
+        std::vector<uint8_t> p;
+        if (!RecvFrame(s, t, p)) return false;
+        if (t == want) return PayloadToText(p, out);
+    }
+    return false;
+}
+
+static bool SendRawType(SOCKET s, uint16_t type, std::wstring const& text)
+{
+    FrameHeader h{ kMagic, kVersion, type, static_cast<uint32_t>(text.size() * sizeof(wchar_t)) };
+    return SendAll(s, &h, sizeof(h)) && SendAll(s, text.data(), text.size() * sizeof(wchar_t));
+}
+
 static bool PeerClosed(SOCKET s)
 {
     if (!Readable(s, 5000)) return false;
@@ -176,9 +198,28 @@ int wmain(int argc, wchar_t** argv)
         // The agent may offer its current clipboard right after connecting: drain it.
         { std::wstring x; RecvText(a, x, MsgType::ClipText, 1500); }
 
+        CHECK(hyprv::pure::AgentAtLeast(hello, 1, 1), "agent announces 1.1 or later");
+        std::wprintf(L"  agent version: %s\n", hello.c_str());
+
+        // OS identity: only when the host asks for it.
+        CHECK(SendText(a, MsgType::HostInfo, L"features=something-else\n"), "host sends HostInfo without osinfo");
+        { std::wstring x; CHECK(!RecvTyped(a, x, MsgType::OsInfo, 2500), "agent sends no OS info when not asked"); }
+        CHECK(SendText(a, MsgType::HostInfo, L"features=osinfo\n"), "host asks for the OS info");
+        std::wstring osInfo;
+        CHECK(RecvTyped(a, osInfo, MsgType::OsInfo, 15000), "agent sends its OS info");
+        const std::wstring osName = hyprv::pure::InfoValue(osInfo, L"name");
+        std::wprintf(L"  OSINFO name='%s' build='%s' ubr='%s' displayVersion='%s'\n", osName.c_str(),
+                     hyprv::pure::InfoValue(osInfo, L"build").c_str(), hyprv::pure::InfoValue(osInfo, L"ubr").c_str(),
+                     hyprv::pure::InfoValue(osInfo, L"displayVersion").c_str());
+        CHECK(osName.find(L"Windows") != std::wstring::npos, "OS name read by WMI inside the guest");
+        CHECK(!hyprv::pure::InfoValue(osInfo, L"build").empty(), "OS build read inside the guest");
+
+        // A message type from a newer host must not break the connection.
+        CHECK(SendRawType(a, 77, L"from the future"), "host sends an unknown message type");
+
         const std::wstring fromHost = L"FROM-HOST éè ✓ " + std::to_wstring(GetTickCount());
         CHECK(SendText(a, MsgType::ClipText, fromHost), "host sends text");
-        CHECK(WaitClip(fromHost, 5000), "agent put the host text in the clipboard (accents and symbols kept)");
+        CHECK(WaitClip(fromHost, 5000), "agent put the host text in the clipboard (accents and symbols kept, still connected after the unknown type)");
 
         const std::wstring fromGuest = L"FROM-GUEST " + std::to_wstring(GetTickCount());
         SetClipboardText(g_wnd, fromGuest);
@@ -279,6 +320,34 @@ int wmain(int argc, wchar_t** argv)
             closesocket(c2);
         }
         else CHECK(false, "raw agent reconnects");
+    }
+    // An agent 1.1+ is asked for its OS info; unknown types are ignored.
+    {
+        bridge.SetActiveVmOverride(L"loopback");
+        g_sharing = true;
+        SOCKET c3 = ConnectLoopbackRaw();
+        CHECK(c3 != INVALID_SOCKET, "raw agent 1.1 connects");
+        if (c3 != INVALID_SOCKET)
+        {
+            SendText(c3, MsgType::Hello, L"1.1");
+            std::wstring hostInfo;
+            CHECK(RecvTyped(c3, hostInfo, MsgType::HostInfo, 5000) &&
+                  hyprv::pure::ListHas(hyprv::pure::InfoValue(hostInfo, L"features"), kFeatureOsInfo),
+                  "bridge asks an agent 1.1 for its OS info");
+            SendText(c3, MsgType::OsInfo, L"name=Test OS 99 Pro\nbuild=12345\nfuture=ignored\n");
+            Sleep(1000);
+            CHECK(hyprv::pure::InfoValue(bridge.GuestOsInfo(L"loopback"), L"name") == L"Test OS 99 Pro",
+                  "bridge keeps the OS info for the VM");
+            SendRawType(c3, 77, L"from the future");
+            Sleep(1000);
+            CHECK(bridge.IsConnected(L"loopback"), "bridge ignores an unknown message type (still connected)");
+            const std::wstring guestClip4 = L"GUEST-CLIP-4 " + std::to_wstring(GetTickCount());
+            SendText(c3, MsgType::ClipText, guestClip4);
+            CHECK(WaitClip(guestClip4, 5000), "clipboard still works after the unknown type");
+            closesocket(c3);
+            Sleep(1000);
+            CHECK(bridge.GuestOsInfo(L"loopback").empty(), "OS info dropped when the agent disconnects");
+        }
     }
     bridge.Stop();
 

@@ -3486,13 +3486,21 @@ namespace winrt::hyprv_app::implementation
             SetText(tb,winrt::hstring{ HeartbeatLabel(vm.heartbeatState) });
         if (auto tb = flyoutGuestOs())
         {
-            // Only what the guest reports (see FormatGuestOs). A VM that is
-            // off reports nothing, so it keeps "-" like the other live fields.
-            std::wstring os = !vm.IsRunning() && vm.kvpOsName.empty() && vm.guestOs.empty()
-                ? std::wstring{ L"-" }
-                : hyprv::pure::FormatGuestOs(vm.kvpOsName, vm.kvpOsMajorVersion, vm.kvpOsBuildNumber,
-                      vm.guestOs, std::wstring{ TR(L"build") }, std::wstring{ TR(L"kernel") },
-                      std::wstring{ TR(L"Not reported by the VM") });
+            // Only what the guest reports. First choice: the name the guest
+            // tools agent read inside the VM (the OS's own name, see
+            // FormatAgentOs); otherwise Hyper-V's data (FormatGuestOs). A VM
+            // that is off reports nothing: "-" like the other live fields.
+            std::wstring os;
+            if (vm.IsRunning())
+                os = hyprv::pure::FormatAgentOs(
+                    hyprv::app::guest::GuestBridge::Instance().GuestOsInfo(vm.guid),
+                    std::wstring{ TR(L"version") }, std::wstring{ TR(L"build") });
+            if (os.empty())
+                os = !vm.IsRunning() && vm.kvpOsName.empty() && vm.guestOs.empty()
+                    ? std::wstring{ L"-" }
+                    : hyprv::pure::FormatGuestOs(vm.kvpOsName, vm.kvpOsMajorVersion, vm.kvpOsBuildNumber,
+                          vm.guestOs, std::wstring{ TR(L"build") }, std::wstring{ TR(L"kernel") },
+                          std::wstring{ TR(L"Not reported by the VM") });
             SetText(tb,winrt::hstring{ os });
         }
         if (auto tb = flyoutCreated())

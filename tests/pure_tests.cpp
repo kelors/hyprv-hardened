@@ -138,6 +138,27 @@ static void TestGuestOs()
     CHECK(f(L"  Ubuntu ", L" 24.04 ", L" 6.8.0 ") == L"Ubuntu 24.04 (kernel 6.8.0)");
 }
 
+static void TestAgentInfo()
+{
+    const std::wstring info = L"name=Microsoft Windows 11 Home \nversion=10.0.26100\nbuild=26100\nubr=2605\ndisplayVersion=24H2\nfuture=x\n";
+    CHECK(InfoValue(info, L"name") == L"Microsoft Windows 11 Home");
+    CHECK(InfoValue(info, L"ubr") == L"2605");
+    CHECK(InfoValue(info, L"missing").empty());
+    CHECK(InfoValue(L"name=a\tb\x01" L"c", L"name") == L"abc");                 // control chars dropped
+    CHECK(InfoValue(L"name=" + std::wstring(500, L'x'), L"name").size() == 200);
+    CHECK(InfoValue(L"xname=1\nname=2", L"name") == L"2");                    // whole key only
+    CHECK(FormatAgentOs(info, L"version", L"build") == L"Microsoft Windows 11 Home (version 24H2, build 26100.2605)");
+    CHECK(FormatAgentOs(L"name=Microsoft Windows 12 Pro\nbuild=30000", L"version", L"build")
+          == L"Microsoft Windows 12 Pro (build 30000)");                        // a future name, shown as given
+    CHECK(FormatAgentOs(L"name=Microsoft Windows Server 2025 Standard", L"version", L"build")
+          == L"Microsoft Windows Server 2025 Standard");
+    CHECK(FormatAgentOs(L"build=26100", L"version", L"build").empty());        // no name: caller falls back
+    CHECK(ListHas(L"osinfo", L"osinfo") && ListHas(L"a, osinfo ,b", L"osinfo"));
+    CHECK(!ListHas(L"osinfo2", L"osinfo") && !ListHas(L"", L"osinfo"));
+    CHECK(AgentAtLeast(L"1.1", 1, 1) && AgentAtLeast(L"1.10", 1, 1) && AgentAtLeast(L"2.0", 1, 1));
+    CHECK(!AgentAtLeast(L"1.0", 1, 1) && !AgentAtLeast(L"test", 1, 1) && !AgentAtLeast(L"", 1, 1));
+}
+
 int main()
 {
     TestNumOr();
@@ -150,6 +171,7 @@ int main()
     TestVersions();
     TestSha256Sums();
     TestGuestOs();
+    TestAgentInfo();
     std::printf("%d checks, %d failures\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }

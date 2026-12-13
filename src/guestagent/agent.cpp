@@ -18,7 +18,9 @@
 
 #include <shellapi.h>
 #include <shlobj.h>
+#include <wbemidl.h>
 #include <tlhelp32.h>
+#include <algorithm>
 #include <atomic>
 #include <cstdarg>
 #include <iterator>
@@ -32,12 +34,14 @@
 #pragma comment(lib, "advapi32.lib")
 #pragma comment(lib, "shell32.lib")
 #pragma comment(lib, "ole32.lib")
+#pragma comment(lib, "oleaut32.lib")
+#pragma comment(lib, "wbemuuid.lib")
 
 using namespace hyprv::guest;
 
 namespace
 {
-    constexpr wchar_t kAgentVersion[] = L"1.0";
+    constexpr wchar_t kAgentVersion[] = L"1.1";   // 1.1: HostInfo / OsInfo (see GuestChannel.h)
     constexpr wchar_t kProductName[] = L"HyprV Guest Tools";
     constexpr wchar_t kExeName[] = L"hyprv-guest-agent.exe";
     constexpr wchar_t kRunValue[] = L"HyprV Guest Agent";
@@ -67,6 +71,120 @@ namespace
     }
 
     bool InRemoteSession() { return GetSystemMetrics(SM_REMOTESESSION) != 0; }
+
+    // ---- OS identity, read inside the guest ----
+    // The name comes from WMI Win32_OperatingSystem.Caption: that is the name
+    // Windows gives itself ("Microsoft Windows 11 Home"), the source Microsoft
+    // recommends. The registry ProductName (what Hyper-V's KVP reports) still
+    // says "Windows 10" on Windows 11, by design. Nothing is mapped here, so a
+    // future Windows reports its own name. Anything that can't be read is
+    // simply left out; the host then falls back to Hyper-V's data.
+    std::wstring OneLine(std::wstring v)
+    {
+        for (auto& c : v) if (c < 0x20) c = L' ';
+        size_t a = v.find_first_not_of(L' ');
+        if (a == std::wstring::npos) return {};
+        return v.substr(a, v.find_last_not_of(L' ') - a + 1);
+    }
+
+    void ReadWmiOs(std::wstring& caption, std::wstring& version, std::wstring& build)
+    {
+        HRESULT init = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+        IWbemLocator* loc = nullptr;
+        if (SUCCEEDED(CoCreateInstance(CLSID_WbemLocator, nullptr, CLSCTX_INPROC_SERVER, IID_IWbemLocator,
+                                       reinterpret_cast<void**>(&loc))))
+        {
+            BSTR ns = SysAllocString(L"ROOT\\CIMV2");
+            IWbemServices* svc = nullptr;
+            if (ns && SUCCEEDED(loc->ConnectServer(ns, nullptr, nullptr, nullptr, 0, nullptr, nullptr, &svc)))
+            {
+                CoSetProxyBlanket(svc, RPC_C_AUTHN_WINNT, RPC_C_AUTHZ_NONE, nullptr, RPC_C_AUTHN_LEVEL_CALL,
+                                  RPC_C_IMP_LEVEL_IMPERSONATE, nullptr, EOAC_NONE);
+                BSTR lang = SysAllocString(L"WQL");
+                BSTR query = SysAllocString(L"SELECT Caption, Version, BuildNumber FROM Win32_OperatingSystem");
+                IEnumWbemClassObject* en = nullptr;
+                if (lang && query && SUCCEEDED(svc->ExecQuery(lang, query,
+                        WBEM_FLAG_FORWARD_ONLY | WBEM_FLAG_RETURN_IMMEDIATELY, nullptr, &en)))
+                {
+                    IWbemClassObject* o = nullptr;
+                    ULONG n = 0;
+                    if (SUCCEEDED(en->Next(10000, 1, &o, &n)) && n == 1 && o)
+                    {
+                        auto get = [o](const wchar_t* prop) {
+                            std::wstring r;
+                            VARIANT v;
+                            VariantInit(&v);
+                            if (SUCCEEDED(o->Get(prop, 0, &v, nullptr, nullptr)) && v.vt == VT_BSTR && v.bstrVal)
+                                r = v.bstrVal;
+                            VariantClear(&v);
+                            return r;
+                        };
+                        caption = OneLine(get(L"Caption"));
+                        version = OneLine(get(L"Version"));
+                        build   = OneLine(get(L"BuildNumber"));
+                        o->Release();
+                    }
+                    en->Release();
+                }
+                SysFreeString(lang);
+                SysFreeString(query);
+                svc->Release();
+            }
+            SysFreeString(ns);
+            loc->Release();
+        }
+        if (SUCCEEDED(init)) CoUninitialize();
+    }
+
+    std::wstring BuildOsInfo()
+    {
+        std::wstring caption, version, build;
+        ReadWmiOs(caption, version, build);
+        // Optional extras (present since Windows 10 20H2 / always): the
+        // feature-update name ("24H2") and the update revision (UBR).
+        constexpr wchar_t kCv[] = L"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion";
+        std::wstring display;
+        wchar_t buf[64]{};
+        DWORD cb = sizeof(buf);
+        if (RegGetValueW(HKEY_LOCAL_MACHINE, kCv, L"DisplayVersion", RRF_RT_REG_SZ | RRF_SUBKEY_WOW6464KEY,
+                         nullptr, buf, &cb) == ERROR_SUCCESS)
+            display = OneLine(buf);
+        std::wstring ubr;
+        DWORD ubrValue = 0;
+        cb = sizeof(ubrValue);
+        if (RegGetValueW(HKEY_LOCAL_MACHINE, kCv, L"UBR", RRF_RT_REG_DWORD | RRF_SUBKEY_WOW6464KEY,
+                         nullptr, &ubrValue, &cb) == ERROR_SUCCESS)
+            ubr = std::to_wstring(ubrValue);
+
+        std::wstring info;
+        auto add = [&info](const wchar_t* k, std::wstring const& v) {
+            if (!v.empty()) info += std::wstring(k) + L"=" + v.substr(0, 200) + L"\n";
+        };
+        add(L"name", caption);
+        add(L"version", version);
+        add(L"build", build);
+        add(L"ubr", ubr);
+        add(L"displayVersion", display);
+        Log(L"os info: %s / %s / %s", caption.c_str(), build.c_str(), display.c_str());
+        return info;
+    }
+
+    // Does a "key=value" HostInfo text list `feature` in its "features" line?
+    bool HostAsks(std::wstring const& hostInfo, const wchar_t* feature)
+    {
+        size_t pos = 0;
+        while (pos <= hostInfo.size())
+        {
+            size_t eol = hostInfo.find(L'\n', pos);
+            std::wstring line = hostInfo.substr(pos, eol == std::wstring::npos ? std::wstring::npos : eol - pos);
+            pos = (eol == std::wstring::npos) ? hostInfo.size() + 1 : eol + 1;
+            if (line.rfind(L"features=", 0) != 0) continue;
+            std::wstring list = L"," + line.substr(9) + L",";
+            list.erase(std::remove(list.begin(), list.end(), L' '), list.end());
+            return list.find(L"," + std::wstring(feature) + L",") != std::wstring::npos;
+        }
+        return false;
+    }
 
     void SendToHost(std::wstring const& text)
     {
@@ -120,7 +238,18 @@ namespace
                     std::lock_guard<std::mutex> lk(g_sockLock);
                     if (g_sock != INVALID_SOCKET) SendFrame(g_sock, MsgType::Ping, nullptr, 0);
                 }
-                // Hello from the host is not expected; ignore other types.
+                else if (type == MsgType::HostInfo)
+                {
+                    std::wstring hostInfo;
+                    if (payload.size() > kMaxInfoPayload || !PayloadToText(payload, hostInfo)) break;
+                    if (HostAsks(hostInfo, kFeatureOsInfo))
+                    {
+                        std::wstring info = BuildOsInfo();   // outside the lock: WMI can take a moment
+                        std::lock_guard<std::mutex> lk(g_sockLock);
+                        if (g_sock != INVALID_SOCKET && !info.empty()) SendText(g_sock, MsgType::OsInfo, info);
+                    }
+                }
+                // Any other type (a newer host's feature): ignored, never a reason to disconnect.
             }
             {
                 std::lock_guard<std::mutex> lk(g_sockLock);

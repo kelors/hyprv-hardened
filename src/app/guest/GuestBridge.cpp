@@ -1,6 +1,7 @@
 // HyprV Hardnd - host side of the HyprV guest tools. See GuestBridge.h.
 #include "GuestChannel.h"   // first: winsock2.h before windows.h
 #include "GuestBridge.h"
+#include "PureHelpers.h"
 
 #include <algorithm>
 #include <atomic>
@@ -45,6 +46,7 @@ namespace hyprv::app::guest
             bool closed = false;
             std::wstring vm;
             std::wstring version;
+            std::wstring osInfo;   // OsInfo text from the agent (guarded by S().lock)
             std::mutex sendLock;
 
             bool Send(MsgType t, std::wstring const& text)
@@ -252,6 +254,10 @@ namespace hyprv::app::guest
             }
             if (old) old->Shutdown();
             Log(L"agent " + c->version + L" connected: " + c->vm);
+            // Agents 1.0 drop the connection on an unknown message type, so
+            // HostInfo goes only to agents that announced 1.1 or later.
+            if (hyprv::pure::AgentAtLeast(c->version, 1, 1))
+                c->Send(MsgType::HostInfo, std::wstring(L"features=") + kFeatureOsInfo + L"\n");
             if (S().wnd) PostMessageW(S().wnd, WM_APP + 11, 0, reinterpret_cast<LPARAM>(new std::wstring(c->vm)));
 
             while (S().running && RecvFrame(c->sock, type, payload))
@@ -269,7 +275,18 @@ namespace hyprv::app::guest
                 {
                     c->SendPing();
                 }
-                else break;   // a second Hello is a protocol error
+                else if (type == MsgType::OsInfo)
+                {
+                    std::wstring info;
+                    if (payload.size() > kMaxInfoPayload || !PayloadToText(payload, info)) break;
+                    {
+                        std::lock_guard<std::mutex> lk(S().lock);
+                        c->osInfo = std::move(info);
+                    }
+                    Log(L"os info from " + c->vm + L": " + hyprv::pure::InfoValue(c->osInfo, L"name"));
+                }
+                else if (type == MsgType::Hello) break;   // a second Hello is a protocol error
+                // Any other type (a newer agent's feature): ignored, never a reason to disconnect.
             }
             {
                 std::lock_guard<std::mutex> lk(S().lock);
@@ -433,5 +450,13 @@ namespace hyprv::app::guest
     {
         auto c = ConnFor(NormalizeGuid(vmGuid));
         return c ? c->version : std::wstring{};
+    }
+
+    std::wstring GuestBridge::GuestOsInfo(std::wstring const& vmGuid) const
+    {
+        auto c = ConnFor(NormalizeGuid(vmGuid));
+        if (!c) return {};
+        std::lock_guard<std::mutex> lk(S().lock);
+        return c->osInfo;
     }
 }

@@ -17,8 +17,25 @@ All notable changes of this fork compared with upstream
   - A running VM that reports nothing now shows "Not reported by the VM" instead of "-".
     Nothing is guessed: Hyper-V only knows what the guest itself reports.
 
+### Added
+- **Guest tools 1.1: the exact system name.** The agent reads the name Windows gives itself
+  (WMI `Win32_OperatingSystem`, the source Microsoft recommends) with its version (e.g. 24H2)
+  and build, and sends it to HyprV, which shows it first, e.g.
+  "Microsoft Windows 11 Home (version 24H2, build 26100.2605)". No name is mapped or guessed,
+  so a future Windows shows its own name. Without the agent (or before anyone signs in to
+  the VM) the line falls back to Hyper-V's data as above. To update the agent in a VM, run
+  the setup again from the HYPRV_TOOLS disc.
+
+### Compatibility
+- Guest tools channel: both sides now ignore message types they don't know, instead of
+  dropping the connection. New message types are only sent to a peer that announced them, so
+  agents 1.0 keep working with this version and agent 1.1 keeps working with HyprV 1.9.0-1.9.5.
+
 ### Tests
-- Unit tests for the guest system line (Windows 10/11, Windows Server, Linux, nothing reported).
+- Unit tests for the guest system line (Windows 10/11, Windows Server, Linux, nothing reported)
+  and for the agent's system name.
+- Guest channel: the real agent sends its system name only when asked, and the bridge asks
+  only agents 1.1+; unknown message types don't break the connection either way.
 
 ## [v1.9.5-hardened] - 2026-12-13
 

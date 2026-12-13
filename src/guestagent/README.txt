@@ -16,6 +16,11 @@ Desinstallation : Parametres > Applications > "HyprV Guest Tools".
   (menu de la VM : "Partager le presse-papiers (outils invite)").
 - En session avancee (Bureau a distance), l'agent reste inactif : le Bureau a
   distance partage deja le presse-papiers.
+- L'agent indique aussi a HyprV Hardnd le nom exact du systeme, tel que Windows
+  le donne lui-meme (par exemple "Microsoft Windows 11 Famille"). Hyper-V seul
+  annonce "Windows 10" pour Windows 11.
+- Mise a jour : relancez HyprV-Guest-Tools-Setup.exe depuis le disque
+  HYPRV_TOOLS ; l'ancienne version est remplacee.
 
 ENGLISH
 -------
@@ -32,3 +37,8 @@ Uninstall: Settings > Apps > "HyprV Guest Tools".
   (VM menu: "Share the clipboard (guest tools)").
 - In an enhanced session (Remote Desktop) the agent stays idle: Remote Desktop
   already shares the clipboard.
+- The agent also tells HyprV Hardnd the exact system name, as Windows gives it
+  itself (for example "Microsoft Windows 11 Home"). Hyper-V alone reports
+  "Windows 10" for Windows 11.
+- Update: run HyprV-Guest-Tools-Setup.exe again from the HYPRV_TOOLS disc; the
+  old version is replaced.

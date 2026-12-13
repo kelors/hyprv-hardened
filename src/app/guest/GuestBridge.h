@@ -46,6 +46,9 @@ namespace hyprv::app::guest
 
         bool IsConnected(std::wstring const& vmGuid) const;
         std::wstring AgentVersion(std::wstring const& vmGuid) const;
+        // "key=value" lines the agent read inside the VM (name, version, build,
+        // ubr, displayVersion); empty if no agent 1.1+ is connected for the VM.
+        std::wstring GuestOsInfo(std::wstring const& vmGuid) const;
 
         // HKLM registration of the service id (needs elevation; the installer
         // does it). True if present after the call.

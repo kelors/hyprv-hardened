@@ -273,4 +273,78 @@ namespace hyprv::pure
             out += L" (" + kernelLabel + L" " + build + L")";
         return out;
     }
+
+    // Value of `key` in "key=value" lines (as sent by the guest tools agent).
+    // Unknown keys are ignored, so either side can add keys later. The value
+    // comes from inside the VM (untrusted): control characters are dropped,
+    // it is trimmed and capped at 200 characters.
+    inline std::wstring InfoValue(std::wstring const& info, std::wstring const& key)
+    {
+        size_t pos = 0;
+        while (pos <= info.size())
+        {
+            size_t eol = info.find(L'\n', pos);
+            std::wstring line = info.substr(pos, eol == std::wstring::npos ? std::wstring::npos : eol - pos);
+            pos = (eol == std::wstring::npos) ? info.size() + 1 : eol + 1;
+            size_t eq = line.find(L'=');
+            if (eq == std::wstring::npos || line.substr(0, eq) != key) continue;
+            std::wstring v;
+            for (wchar_t c : line.substr(eq + 1))
+                if (c >= 0x20 && c != 0x7F) v += c;
+            size_t a = v.find_first_not_of(L' ');
+            if (a == std::wstring::npos) return {};
+            v = v.substr(a, v.find_last_not_of(L' ') - a + 1);
+            if (v.size() > 200) v.resize(200);
+            return v;
+        }
+        return {};
+    }
+
+    // True if the comma-separated `list` contains `item` exactly.
+    inline bool ListHas(std::wstring const& list, std::wstring const& item)
+    {
+        size_t pos = 0;
+        while (pos <= list.size())
+        {
+            size_t c = list.find(L',', pos);
+            std::wstring tok = list.substr(pos, c == std::wstring::npos ? std::wstring::npos : c - pos);
+            while (!tok.empty() && tok.front() == L' ') tok.erase(tok.begin());
+            while (!tok.empty() && tok.back() == L' ') tok.pop_back();
+            if (tok == item) return true;
+            if (c == std::wstring::npos) break;
+            pos = c + 1;
+        }
+        return false;
+    }
+
+    // Guest OS line from the guest tools agent: the name Windows gives itself
+    // (WMI Win32_OperatingSystem.Caption, the source Microsoft recommends),
+    // so a future Windows shows its own name with no rule to update here.
+    //   -> "Microsoft Windows 11 Home (version 24H2, build 26100.2605)"
+    // Empty if the agent sent no name (the caller then uses FormatGuestOs).
+    inline std::wstring FormatAgentOs(std::wstring const& info, std::wstring const& versionLabel,
+                                      std::wstring const& buildLabel)
+    {
+        std::wstring name = InfoValue(info, L"name");
+        if (name.empty()) return {};
+        std::wstring display = InfoValue(info, L"displayVersion");
+        std::wstring build = InfoValue(info, L"build");
+        std::wstring ubr = InfoValue(info, L"ubr");
+        std::wstring details;
+        if (!display.empty()) details = versionLabel + L" " + display;
+        if (!build.empty())
+        {
+            if (!details.empty()) details += L", ";
+            details += buildLabel + L" " + build + (ubr.empty() ? L"" : L"." + ubr);
+        }
+        return details.empty() ? name : name + L" (" + details + L")";
+    }
+
+    // Agent versions are "major.minor"; true if `version` is at least major.minor.
+    inline bool AgentAtLeast(std::wstring const& version, int major, int minor)
+    {
+        std::array<int, 4> v{};
+        if (!ParseVersionTag(version, v)) return false;
+        return v[0] > major || (v[0] == major && v[1] >= minor);
+    }
 }

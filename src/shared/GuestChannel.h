@@ -63,12 +63,26 @@ namespace hyprv::guest
     inline constexpr uint16_t kVersion    = 1;
     inline constexpr uint32_t kMaxPayload = 4u * 1024u * 1024u;   // 4 MiB (2M UTF-16 chars)
 
+    // Compatibility rules (so that no version breaks another):
+    //  - The frame header never changes; kVersion is the header format and
+    //    stays 1. New features are new message TYPES.
+    //  - Since agent 1.1 / HyprV 1.9.6 both sides ignore message types they
+    //    don't know. Older peers (agent 1.0, HyprV 1.9.0-1.9.5) drop the
+    //    connection on an unknown type, so a new type is only ever sent to a
+    //    peer that announced it: the host sends HostInfo only to agents whose
+    //    Hello says 1.1 or later, and the agent sends OsInfo only when the
+    //    host's HostInfo lists the "osinfo" feature.
     enum class MsgType : uint16_t
     {
-        Hello    = 1,   // agent -> host: UTF-16 agent version
+        Hello    = 1,   // agent -> host: UTF-16 agent version ("1.1")
         ClipText = 2,   // both ways: UTF-16LE text, no terminator
         Ping     = 3,   // both ways: empty, keep-alive
+        HostInfo = 4,   // host -> agent (agent >= 1.1): "key=value" lines, e.g. "features=osinfo"
+        OsInfo   = 5,   // agent -> host, when asked: "key=value" lines (name, version,
+                        // build, ubr, displayVersion), read inside the guest
     };
+    inline constexpr uint32_t kMaxInfoPayload = 8u * 1024u;   // HostInfo / OsInfo
+    inline constexpr wchar_t  kFeatureOsInfo[] = L"osinfo";
 
 #pragma pack(push, 1)
     struct FrameHeader
@@ -132,7 +146,7 @@ namespace hyprv::guest
         if (!RecvAll(s, &h, sizeof(h))) return false;
         if (h.magic != kMagic || h.version != kVersion) return false;
         if (h.length > kMaxPayload) return false;
-        if (h.type < 1 || h.type > 3) return false;
+        if (h.type == 0) return false;   // unknown non-zero types are returned; callers ignore them
         type = static_cast<MsgType>(h.type);
         payload.resize(h.length);
         return h.length == 0 || RecvAll(s, payload.data(), h.length);

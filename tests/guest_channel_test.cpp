@@ -209,11 +209,14 @@ int wmain(int argc, wchar_t** argv)
         for (int i = 0; i < 40 && !up; ++i) { Sleep(500); up = cb.IsConnected(L"loopback"); }
         CHECK(up, "older agent connected");
         std::wprintf(L"  older agent version: %s\n", cb.AgentVersion(L"loopback").c_str());
-        CHECK(!hyprv::pure::AgentAtLeast(cb.AgentVersion(L"loopback"), 1, 1), "it is an agent older than 1.1");
+        const bool knowsOsInfo = hyprv::pure::AgentAtLeast(cb.AgentVersion(L"loopback"), 1, 1);
         bool stayed = true;
         for (int i = 0; i < 16; ++i) { Sleep(500); if (!cb.IsConnected(L"loopback")) stayed = false; }
-        CHECK(stayed && connects.load() == 1, "older agent stays connected (no reconnect loop)");
-        CHECK(cb.GuestOsInfo(L"loopback").empty(), "older agent: no OS info (the panel uses Hyper-V's data)");
+        CHECK(stayed && connects.load() == 1, "published agent stays connected (no reconnect loop)");
+        if (knowsOsInfo)
+            CHECK(!hyprv::pure::InfoValue(cb.GuestOsInfo(L"loopback"), L"name").empty(), "agent 1.1+: OS info received");
+        else
+            CHECK(cb.GuestOsInfo(L"loopback").empty(), "agent 1.0: not asked for OS info (the panel uses Hyper-V's data)");
         TerminateProcess(opi.hProcess, 0);
         WaitForSingleObject(opi.hProcess, 5000);
         CloseHandle(opi.hProcess);

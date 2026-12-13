@@ -219,10 +219,13 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "guest channel tests failed" }
           # Compatibility: the agent shipped with the published release (already
           # installed in users' VMs) against this version's bridge.
+          # Two agents: the latest release's, and v1.9.5's (the last agent 1.0,
+          # which drops the connection on an unknown message type).
+          $all = Invoke-RestMethod "https://api.github.com/repos/${{ github.repository }}/releases" -Headers @{ Authorization = "Bearer ${{ github.token }}" }
+          $latestTag = ($all | ForEach-Object { $_ } | Where-Object { $_.assets.name -contains 'HyprV-Hardnd-x64.zip' } | Select-Object -First 1).tag_name
+          foreach ($tag in @($latestTag, 'v1.9.5-hardened') | Select-Object -Unique) {
           try {
-            $all = Invoke-RestMethod "https://api.github.com/repos/${{ github.repository }}/releases" -Headers @{ Authorization = "Bearer ${{ github.token }}" }
-            $tag = ($all | ForEach-Object { $_ } | Where-Object { $_.assets.name -contains 'HyprV-Hardnd-x64.zip' } | Select-Object -First 1).tag_name
-            $old = "$env:RUNNER_TEMP\old-release"
+            $old = "$env:RUNNER_TEMP\old-release-$tag"
             Invoke-WebRequest "https://github.com/${{ github.repository }}/releases/download/$tag/HyprV-Hardnd-x64.zip" -OutFile "$old.zip"
             Expand-Archive "$old.zip" $old -Force
             $oldIso = (Get-ChildItem $old -Recurse -Filter 'HyprV-Guest-Tools.iso' | Select-Object -First 1).FullName
@@ -230,12 +233,13 @@ jobs:
             $m = Mount-DiskImage -ImagePath $oldIso -PassThru
             $ov = $null; for ($i = 0; $i -lt 40 -and -not $ov.DriveLetter; $i++) { Start-Sleep -Milliseconds 250; $ov = $m | Get-Volume }
             # Renamed: a file name containing "Setup" makes the agent install itself.
-            Copy-Item "$($ov.DriveLetter):\HyprV-Guest-Tools-Setup.exe" "$env:RUNNER_TEMP\old-agent.exe"
+            Copy-Item "$($ov.DriveLetter):\HyprV-Guest-Tools-Setup.exe" "$env:RUNNER_TEMP\old-agent-$tag.exe"
             Dismount-DiskImage -ImagePath $oldIso | Out-Null
             Write-Host "OLD AGENT from $tag"
-            & guest-build\guest_channel_test.exe --old-agent "$env:RUNNER_TEMP\old-agent.exe"
-            if ($LASTEXITCODE -ne 0) { throw "older agent compatibility failed" }
+            & guest-build\guest_channel_test.exe --old-agent "$env:RUNNER_TEMP\old-agent-$tag.exe"
+            if ($LASTEXITCODE -ne 0) { throw "published agent ($tag) compatibility failed" }
           } catch { Write-Host "OLD AGENT check: $_"; throw }
+          }
           # The app normally runs WITHOUT administrator rights: can a standard account
           # listen on the service? Real local accounts, not elevated.
           $exe = (Resolve-Path guest-build\guest_channel_test.exe).Path

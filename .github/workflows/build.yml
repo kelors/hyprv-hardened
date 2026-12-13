@@ -816,7 +816,10 @@ jobs:
           $u = Start-Process "$inst\unins000.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
           if ($u.ExitCode -ne 0) { throw "silent uninstall failed ($($u.ExitCode))" }
           Write-Host "Uninstall - OK"
-          Start-Sleep -Seconds 3
+          # The uninstaller finishes in a second process (it deletes its own
+          # files last): wait for that, up to 60 s, before checking.
+          for ($i = 0; $i -lt 120 -and ((Test-Path "$inst\unins000.exe") -or (Test-Path "$inst\unins000.dat") -or (HvAddedSid)); $i++) { Start-Sleep -Milliseconds 500 }
+          Start-Sleep -Seconds 1
           if ((HvMembers) -contains $hvSid) { throw "HVADMINS: uninstall left the account in the group" }
           if (HvAddedSid) { throw "HVADMINS: uninstall left its registry note" }
           Write-Host "HVADMINS removed on uninstall - OK"

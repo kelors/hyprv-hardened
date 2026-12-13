@@ -315,7 +315,8 @@ namespace hyprv::app::vm
         // IPv6 KVP keys; see guestIpv4 / guestIpv6 above.
         std::wstring kvpOsName;        // e.g. "Windows 11 Pro"
         std::wstring kvpOsVersion;     // e.g. "10.0.22631"
-        std::wstring kvpOsBuildNumber; // e.g. "22631"
+        std::wstring kvpOsBuildNumber; // e.g. "22631"; on Linux the kernel release
+        std::wstring kvpOsMajorVersion; // Linux: os-release VERSION_ID (e.g. "24.04")
         std::wstring kvpFqdn;          // FullyQualifiedDomainName
         std::wstring kvpIntegrationServicesVersion;
 

@@ -3,6 +3,23 @@
 All notable changes of this fork compared with upstream
 [jxy-s/hyprv](https://github.com/jxy-s/hyprv) (based on upstream commit `26ffce7`).
 
+## [v1.9.6-hardened] - 2026-12-13
+
+### Fixed
+- **Guest system in the details panel.** The line showed the guest's report as is, which was
+  wrong in two cases:
+  - Windows 11 reports itself as "Windows 10 <edition>" (Microsoft keeps that name for app
+    compatibility). The build number tells them apart: from build 22000 the line now says
+    Windows 11, e.g. "Windows 11 Home (build 26100)". Below 22000 it is shown as reported.
+  - Linux (and other systems that run Hyper-V's KVP service): the distribution version was
+    missing and the kernel release was labelled "build". Now e.g.
+    "Ubuntu 24.04 (kernel 6.8.0-45-generic)".
+  - A running VM that reports nothing now shows "Not reported by the VM" instead of "-".
+    Nothing is guessed: Hyper-V only knows what the guest itself reports.
+
+### Tests
+- Unit tests for the guest system line (Windows 10/11, Windows Server, Linux, nothing reported).
+
 ## [v1.9.5-hardened] - 2026-12-13
 
 ### Fixed

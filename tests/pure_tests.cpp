@@ -118,6 +118,26 @@ static void TestSha256Sums()
     CHECK(Sha256ForFile(L"XYZ  a.exe", L"a.exe").empty());
 }
 
+static void TestGuestOs()
+{
+    auto f = [](wchar_t const* n, wchar_t const* m, wchar_t const* b, wchar_t const* sum = L"") {
+        return FormatGuestOs(n, m, b, sum, L"build", L"kernel", L"Not reported by the VM");
+    };
+    CHECK(f(L"Windows 10 Home", L"10", L"26100") == L"Windows 11 Home (build 26100)");
+    CHECK(f(L"Windows 10 Pro", L"10", L"22000") == L"Windows 11 Pro (build 22000)");
+    CHECK(f(L"Windows 10 Pro", L"10", L"19045") == L"Windows 10 Pro (build 19045)");      // real Windows 10
+    CHECK(f(L"Windows 10 Home", L"10", L"10011") == L"Windows 10 Home (build 10011)");    // shown as reported
+    CHECK(f(L"Windows Server 2022 Datacenter", L"10", L"20348") == L"Windows Server 2022 Datacenter (build 20348)");
+    CHECK(f(L"Windows 10 Enterprise", L"10", L"") == L"Windows 10 Enterprise");           // no build: no guess
+    CHECK(f(L"Windows 100", L"10", L"26100") == L"Windows 100 (build 26100)");            // only "Windows 10" exactly
+    CHECK(f(L"Ubuntu", L"24.04", L"6.8.0-45-generic") == L"Ubuntu 24.04 (kernel 6.8.0-45-generic)");
+    CHECK(f(L"Debian GNU/Linux", L"12", L"6.1.0-26-amd64") == L"Debian GNU/Linux 12 (kernel 6.1.0-26-amd64)");
+    CHECK(f(L"Linux", L"", L"6.6.1") == L"Linux (kernel 6.6.1)");                       // no os-release
+    CHECK(f(L"", L"", L"", L"Windows 10 Pro") == L"Windows 10 Pro");                     // summary only
+    CHECK(f(L"", L"", L"") == L"Not reported by the VM");
+    CHECK(f(L"  Ubuntu ", L" 24.04 ", L" 6.8.0 ") == L"Ubuntu 24.04 (kernel 6.8.0)");
+}
+
 int main()
 {
     TestNumOr();
@@ -129,6 +149,7 @@ int main()
     TestWql();
     TestVersions();
     TestSha256Sums();
+    TestGuestOs();
     std::printf("%d checks, %d failures\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }

@@ -226,4 +226,51 @@ namespace hyprv::pure
         }
         return {};
     }
+
+    // Guest OS line for the details panel, from what the guest itself reports
+    // to Hyper-V (KVP GuestIntrinsicExchangeItems). Nothing is guessed:
+    //  - Windows: Windows 11 still calls itself "Windows 10 <edition>" (kept by
+    //    Microsoft for app compatibility); only the build tells them apart
+    //    (22000 and later = Windows 11), so the name is corrected from it.
+    //    -> "Windows 11 Home (build 26100)"
+    //  - Linux (hv_kvp_daemon) and other systems: OSName is os-release NAME,
+    //    OSMajorVersion is os-release VERSION_ID and OSBuildNumber is the
+    //    kernel release, so it is labelled as such.
+    //    -> "Ubuntu 24.04 (kernel 6.8.0-45-generic)"
+    //  - Nothing from KVP: Hyper-V's own summary name if it has one, otherwise
+    //    `notReported`.
+    inline std::wstring FormatGuestOs(std::wstring const& name, std::wstring const& majorVersion,
+                                      std::wstring const& buildNumber, std::wstring const& summaryName,
+                                      std::wstring const& buildLabel, std::wstring const& kernelLabel,
+                                      std::wstring const& notReported)
+    {
+        auto trim = [](std::wstring v) {
+            size_t a = v.find_first_not_of(L" \t\r\n");
+            if (a == std::wstring::npos) return std::wstring{};
+            size_t b = v.find_last_not_of(L" \t\r\n");
+            return v.substr(a, b - a + 1);
+        };
+        std::wstring n = trim(name), major = trim(majorVersion), build = trim(buildNumber);
+        if (n.empty())
+        {
+            std::wstring summary = trim(summaryName);
+            return summary.empty() ? notReported : summary;
+        }
+        if (n.rfind(L"Windows", 0) == 0)
+        {
+            // All-digit build only; anything else is shown as reported.
+            bool digits = !build.empty() && build.size() <= 9 &&
+                std::all_of(build.begin(), build.end(), [](wchar_t c) { return c >= L'0' && c <= L'9'; });
+            if (digits && std::stoul(build) >= 22000 && n.rfind(L"Windows 10", 0) == 0 &&
+                (n.size() == 10 || n[10] == L' '))
+                n = L"Windows 11" + n.substr(10);
+            return build.empty() ? n : n + L" (" + buildLabel + L" " + build + L")";
+        }
+        std::wstring out = n;
+        if (!major.empty() && n.find(major) == std::wstring::npos)
+            out += L" " + major;
+        if (!build.empty())
+            out += L" (" + kernelLabel + L" " + build + L")";
+        return out;
+    }
 }

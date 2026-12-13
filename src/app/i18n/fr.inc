@@ -626,6 +626,8 @@
 { L"REMOTE HOSTS", L"HÔTES DISTANTS" },
 { L"Add remote host", L"Ajouter un hôte distant" },
 { L"No saved hosts yet. Add a machine to connect to it over RDP.", L"Aucun hôte enregistré. Ajoutez une machine pour vous y connecter en RDP." },
+{ L"kernel", L"noyau" },
+{ L"Not reported by the VM", L"Non communiqué par la VM" },
 { L"No virtual machines", L"Aucune machine virtuelle" },
 { L"Guest tools", L"Outils invité" },
 { L"Share the clipboard with the host (HyprV guest tools)", L"Partager le presse-papiers avec l'hôte (outils invité HyprV)" },

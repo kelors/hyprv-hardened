@@ -13,6 +13,7 @@
 #include "ui/UpdateFlow.h"
 #include "ui/CloneDialog.h"
 #include "guest/GuestBridge.h"
+#include "PureHelpers.h"
 #include "ui/PopupBackdrop.h"
 #include "ui/WindowManager.h"
 #include "AppSettingsPage.xaml.h"
@@ -3485,17 +3486,13 @@ namespace winrt::hyprv_app::implementation
             SetText(tb,winrt::hstring{ HeartbeatLabel(vm.heartbeatState) });
         if (auto tb = flyoutGuestOs())
         {
-            std::wstring os;
-            if (!vm.kvpOsName.empty())
-            {
-                os = vm.kvpOsName;
-                if (!vm.kvpOsBuildNumber.empty())
-                    os += L" (build " + vm.kvpOsBuildNumber + L")";
-            }
-            else
-            {
-                os = vm.guestOs.empty() ? L"-" : vm.guestOs;
-            }
+            // Only what the guest reports (see FormatGuestOs). A VM that is
+            // off reports nothing, so it keeps "-" like the other live fields.
+            std::wstring os = !vm.IsRunning() && vm.kvpOsName.empty() && vm.guestOs.empty()
+                ? std::wstring{ L"-" }
+                : hyprv::pure::FormatGuestOs(vm.kvpOsName, vm.kvpOsMajorVersion, vm.kvpOsBuildNumber,
+                      vm.guestOs, std::wstring{ TR(L"build") }, std::wstring{ TR(L"kernel") },
+                      std::wstring{ TR(L"Not reported by the VM") });
             SetText(tb,winrt::hstring{ os });
         }
         if (auto tb = flyoutCreated())

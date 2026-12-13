@@ -1297,6 +1297,7 @@ namespace hyprv::app::vm
                 vm.kvpOsName        = get(L"OSName");
                 vm.kvpOsVersion     = get(L"OSVersion");
                 vm.kvpOsBuildNumber = get(L"OSBuildNumber");
+                vm.kvpOsMajorVersion = get(L"OSMajorVersion");
                 vm.kvpFqdn          = get(L"FullyQualifiedDomainName");
                 vm.kvpIntegrationServicesVersion = get(L"IntegrationServicesVersion");
             }

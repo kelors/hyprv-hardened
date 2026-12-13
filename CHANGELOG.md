@@ -3,6 +3,19 @@
 All notable changes of this fork compared with upstream
 [jxy-s/hyprv](https://github.com/jxy-s/hyprv) (based on upstream commit `26ffce7`).
 
+## [v1.9.8-hardened] - 2026-12-13
+
+### Added
+- **Update dialog: "Hyper-V Administrators" option.** An update from the app runs the installer
+  without its pages, so its "Hyper-V access" option was never seen. The "Update available"
+  dialog now explains it in a few lines with a box ticked by default that can be unticked
+  (shown only if Hyper-V is installed and the account isn't in the group yet). The choice is
+  passed to the installer with Inno Setup's `/MERGETASKS` switch.
+
+### Tests
+- The installer leaves the account out of the group when the option is unticked
+  (`/MERGETASKS="!hvadmins"`).
+
 ## [v1.9.7-hardened] - 2026-12-13
 
 ### Added

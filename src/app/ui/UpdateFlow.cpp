@@ -47,13 +47,13 @@ namespace
     }
 
     // Download + verify on a worker thread, then launch the installer and quit.
-    void StartDownload(WeakWin weakWin, ReleaseInfo rel)
+    void StartDownload(WeakWin weakWin, ReleaseInfo rel, std::optional<bool> addToHyperVAdmins)
     {
         auto queue = winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread();
         auto& vmm = hyprv::app::vm::VMManager::Instance();
         const std::wstring caption = TR(L"Downloading HyprV Hardnd ") + upd::VersionString(rel.version);
         vmm.UpdateBackgroundJob(kJobKey, caption, 0);
-        std::thread([weakWin, rel, queue, caption]
+        std::thread([weakWin, rel, queue, caption, addToHyperVAdmins]
         {
             winrt::init_apartment(winrt::apartment_type::multi_threaded);
             std::wstring error;
@@ -67,7 +67,7 @@ namespace
                 }
             });
             hyprv::app::vm::VMManager::Instance().UpdateBackgroundJob(kJobKey, L"", 101);
-            Post(queue, [weakWin, path, error, rel]
+            Post(queue, [weakWin, path, error, rel, addToHyperVAdmins]
             {
                 g_busy = false;
                 if (!path)
@@ -77,7 +77,7 @@ namespace
                          error + TR(L"\n\nYou can still download it from the release page:\n") + rel.pageUrl);
                     return;
                 }
-                if (!upd::LaunchInstaller(*path))
+                if (!upd::LaunchInstaller(*path, addToHyperVAdmins))
                 {
                     // Typically: the user said No to the installer's UAC prompt.
                     HyprvAppLog(L"[update] installer not started (err %lu)", GetLastError());
@@ -141,6 +141,26 @@ namespace
         link.Click([url = rel.pageUrl](winrt::Windows::Foundation::IInspectable const&, RoutedEventArgs const&) { upd::OpenUrl(url); });
         panel.Children().Append(link);
 
+        // The installer's "Hyper-V access" option, which a silent update never
+        // shows: explained here, ticked by default, can be unticked.
+        CheckBox hvAdmins{ nullptr };
+        if (canInstall && upd::ShouldOfferHyperVAdmins())
+        {
+            TextBlock hvText;
+            hvText.TextWrapping(TextWrapping::Wrap);
+            hvText.Margin({ 0, 8, 0, 0 });
+            hvText.Text(TR(L"Start without an administrator prompt: the update can add your Windows account "
+                           L"to the \"Hyper-V Administrators\" group, which can manage Hyper-V without "
+                           L"administrator rights (moving tabs then works too). Sign out of Windows and back "
+                           L"in once afterwards. Your account is taken out of the group if you uninstall "
+                           L"HyprV Hardnd."));
+            panel.Children().Append(hvText);
+            hvAdmins = CheckBox{};
+            hvAdmins.Content(winrt::box_value(TR(L"Add my account to the \"Hyper-V Administrators\" group")));
+            hvAdmins.IsChecked(true);
+            panel.Children().Append(hvAdmins);
+        }
+
         ContentDialog dlg;
         dlg.Title(winrt::box_value(TR(L"Update available")));
         dlg.Content(panel);
@@ -171,7 +191,13 @@ namespace
                 Report(status, UpdateCheckState::Finished,
                        TR(L"Downloading version ") + upd::VersionString(rel.version) +
                        TR(L"\u2026 (progress in the title bar)"));
-                StartDownload(weakWin, rel);   // keeps g_busy
+                std::optional<bool> addToHyperVAdmins;
+                if (hvAdmins)
+                {
+                    auto v = hvAdmins.IsChecked();
+                    addToHyperVAdmins = v && v.Value();
+                }
+                StartDownload(weakWin, rel, addToHyperVAdmins);   // keeps g_busy
                 co_return;
             }
             upd::OpenUrl(rel.pageUrl);

@@ -626,6 +626,8 @@
 { L"REMOTE HOSTS", L"HÔTES DISTANTS" },
 { L"Add remote host", L"Ajouter un hôte distant" },
 { L"No saved hosts yet. Add a machine to connect to it over RDP.", L"Aucun hôte enregistré. Ajoutez une machine pour vous y connecter en RDP." },
+{ L"Start without an administrator prompt: the update can add your Windows account to the \"Hyper-V Administrators\" group, which can manage Hyper-V without administrator rights (moving tabs then works too). Sign out of Windows and back in once afterwards. Your account is taken out of the group if you uninstall HyprV Hardnd.", L"Lancer sans demande d'administrateur : la mise à jour peut ajouter votre compte Windows au groupe « Administrateurs Hyper-V », qui peut gérer Hyper-V sans droits d'administrateur (le déplacement des onglets fonctionne alors aussi). Déconnectez-vous de Windows puis reconnectez-vous une fois ensuite. Votre compte est retiré du groupe si vous désinstallez HyprV Hardnd." },
+{ L"Add my account to the \"Hyper-V Administrators\" group", L"Ajouter mon compte au groupe « Administrateurs Hyper-V »" },
 { L"Other template (kept as is): ", L"Autre modèle (conservé tel quel) : " },
 { L"kernel", L"noyau" },
 { L"Not reported by the VM", L"Non communiqué par la VM" },

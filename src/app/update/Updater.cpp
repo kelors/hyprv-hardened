@@ -14,6 +14,7 @@
 #include <filesystem>
 #include <fstream>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -317,7 +318,24 @@ namespace hyprv::app::update
         return target.wstring();
     }
 
-    bool LaunchInstaller(std::wstring const& path)
+    bool ShouldOfferHyperVAdmins()
+    {
+        SID_IDENTIFIER_AUTHORITY nt = SECURITY_NT_AUTHORITY;
+        PSID sid = nullptr;
+        if (!AllocateAndInitializeSid(&nt, 2, SECURITY_BUILTIN_DOMAIN_RID, 578, 0, 0, 0, 0, 0, 0, &sid))
+            return false;
+        // The group exists only once Hyper-V is installed.
+        wchar_t name[256], domain[256];
+        DWORD cchName = 256, cchDomain = 256;
+        SID_NAME_USE use{};
+        const bool exists = LookupAccountSidW(nullptr, sid, name, &cchName, domain, &cchDomain, &use) != FALSE;
+        BOOL member = FALSE;
+        if (exists && !CheckTokenMembership(nullptr, sid, &member)) member = FALSE;
+        FreeSid(sid);
+        return exists && !member;
+    }
+
+    bool LaunchInstaller(std::wstring const& path, std::optional<bool> addToHyperVAdmins)
     {
         SHELLEXECUTEINFOW sei{ sizeof(sei) };
         sei.fMask  = SEE_MASK_NOASYNC;
@@ -326,7 +344,10 @@ namespace hyprv::app::update
         // Update mode: no wizard pages (progress bar only), the installer
         // removes the old version's files first, then restarts the app
         // (/RELAUNCH is handled by the installer's [Run] section).
-        sei.lpParameters = L"/SILENT /SUPPRESSMSGBOXES /NORESTART /RELAUNCH";
+        std::wstring params = L"/SILENT /SUPPRESSMSGBOXES /NORESTART /RELAUNCH";
+        if (addToHyperVAdmins)   // task name "hvadmins": keep it in installer/hyprv-hardened.iss
+            params += *addToHyperVAdmins ? L" /MERGETASKS=\"hvadmins\"" : L" /MERGETASKS=\"!hvadmins\"";
+        sei.lpParameters = params.c_str();
         sei.nShow  = SW_SHOWNORMAL;
         return ShellExecuteExW(&sei) != FALSE;
     }

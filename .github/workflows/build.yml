@@ -827,6 +827,14 @@ jobs:
           Write-Host "HVADMINS after: note64='$(HvAddedSid)' note32='$((Get-ItemProperty 'HKLM:\SOFTWARE\WOW6432Node\HyprV Hardnd' -Name HyperVAdminsAddedSid -ErrorAction SilentlyContinue).HyperVAdminsAddedSid)'"
           if (HvAddedSid) { throw "HVADMINS: uninstall left its registry note" }
           Write-Host "HVADMINS removed on uninstall - OK"
+          # The update dialog's choice reaches the installer as /MERGETASKS:
+          # "!hvadmins" (box unticked) must leave the account out of the group.
+          $pN = Start-Process dist\HyprV-Hardnd-Setup-x64.exe -ArgumentList '/SILENT','/SUPPRESSMSGBOXES','/NORESTART','/MERGETASKS="!hvadmins"' -Wait -PassThru
+          if ($pN.ExitCode -ne 0) { throw "install with the option unticked failed ($($pN.ExitCode))" }
+          if ((HvMembers) -contains $hvSid -or (HvAddedSid)) { throw "HVADMINS: added although the option was unticked" }
+          Write-Host "HVADMINS option unticked (/MERGETASKS=!hvadmins) - not added - OK"
+          $uN = Start-Process "$inst\unins000.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
+          for ($i = 0; $i -lt 120 -and ((Test-Path "$inst\unins000.exe") -or (Test-Path "$inst\unins000.dat")); $i++) { Start-Sleep -Milliseconds 500 }
 
       - name: Zip + SHA-256 sums
         shell: pwsh

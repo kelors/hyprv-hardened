@@ -37,9 +37,17 @@ namespace hyprv::app::update
         ReleaseInfo const& rel, std::wstring& error,
         std::function<void(int)> const& progress);
 
+    // True when the update dialog should offer the installer's "hvadmins"
+    // task: the built-in "Hyper-V Administrators" group exists (Hyper-V is
+    // installed) and this account isn't in it yet.
+    bool ShouldOfferHyperVAdmins();
+
     // Start the installer in update mode (/SILENT /RELAUNCH: progress window
     // only, old files removed, app restarted). It asks for UAC itself.
-    bool LaunchInstaller(std::wstring const& path);
+    // `addToHyperVAdmins`: the user's choice in the update dialog, passed as
+    // /MERGETASKS="hvadmins" or "!hvadmins" (Inno Setup's switch to tick or
+    // untick a task without showing the wizard); nullopt = installer default.
+    bool LaunchInstaller(std::wstring const& path, std::optional<bool> addToHyperVAdmins = std::nullopt);
 
     // Open a URL in the default browser.
     void OpenUrl(std::wstring const& url);

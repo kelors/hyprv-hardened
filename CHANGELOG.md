@@ -3,6 +3,13 @@
 All notable changes of this fork compared with upstream
 [jxy-s/hyprv](https://github.com/jxy-s/hyprv) (based on upstream commit `26ffce7`).
 
+## [v1.9.9-hardened] - 2026-12-13
+
+### Changed
+- **README picture kept current.** The screenshot on the repository page was only replaced by
+  hand, so it lagged behind the app. Each release now commits the screenshot taken of the
+  released build (docs/screenshots/main-window.png), only when it changed. It now shows 1.9.8.
+
 ## [v1.9.8-hardened] - 2026-12-13
 
 ### Added

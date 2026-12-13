@@ -1902,9 +1902,12 @@ namespace winrt::hyprv_app::implementation
         // unreliable with the page-in-Tag model (it reports the first tab). NO
         // window is created; placement is decided on release.
         g_dragItem = TabUnderCursor();
+        const bool hit = static_cast<bool>(g_dragItem);
         if (!g_dragItem) g_dragItem = args.Tab();   // fallback
         if (IsProtectedHostTab(g_dragItem))
         {
+            HyprvAppLog(L"[tear] DragStarting cancelled: host tab (found under the cursor: %s, args.Tab='%s')",
+                        hit ? L"yes" : L"no", TabHeaderText(args.Tab()).c_str());
             // HyprV Hardnd: the main window's host tab stays where it is.
             args.Cancel(true);
             g_dragItem = nullptr;

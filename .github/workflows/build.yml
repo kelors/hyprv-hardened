@@ -684,6 +684,29 @@ jobs:
               $after = @($root.FindAll([System.Windows.Automation.TreeScope]::Descendants, $tiCond) | ForEach-Object { $_.Current.Name })
               Write-Host "RAIL tabs after one click: $($after -join ', ')"
               if ($after | Where-Object { $_ -like '*Windows 11 (example)*' }) { Write-Host "RAIL single click OK" } else { Write-Host "RAIL single click FAILED" }
+              # Drag the VM tab out of the tab strip and release it on the window body:
+              # it must open in a new window (tear-out). Done like a hand would: press,
+              # move down (the cursor leaves the tab quickly), release.
+              try {
+                function AppWindows { @([System.Windows.Automation.AutomationElement]::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children,
+                  (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ProcessIdProperty, $p.Id)))) }
+                $before = (AppWindows).Count
+                $vmTab2 = @($root.FindAll([System.Windows.Automation.TreeScope]::Descendants, $tiCond)) | Where-Object { $_.Current.Name -like '*Windows 11 (example)*' } | Select-Object -First 1
+                if (-not $vmTab2) { throw "VM tab not found for the drag" }
+                $rc = $vmTab2.Current.BoundingRectangle
+                $x = [int]($rc.X + $rc.Width / 2); $y = [int]($rc.Y + $rc.Height / 2)
+                Write-Host "DRAG from ($x,$y), windows before: $before"
+                [W32b]::SetCursorPos($x, $y) | Out-Null; Start-Sleep -Milliseconds 300
+                [W32b]::mouse_event(0x0002, 0, 0, 0, 0); Start-Sleep -Milliseconds 150
+                for ($i = 1; $i -le 30; $i++) { [W32b]::SetCursorPos($x + $i * 2, $y + $i * 12) | Out-Null; Start-Sleep -Milliseconds 25 }
+                Start-Sleep -Milliseconds 400
+                [W32b]::mouse_event(0x0004, 0, 0, 0, 0)
+                Start-Sleep -Seconds 5
+                $afterW = (AppWindows).Count
+                Write-Host "DRAG windows after: $afterW"
+                Get-Content "$env:LOCALAPPDATA\hyprv\hyprv.log" -ErrorAction SilentlyContinue | Select-String '\[tear\]|drag|Drag' | Select-Object -Last 15 | ForEach-Object { Write-Host "  log: $_" }
+                if ($afterW -gt $before) { Write-Host "DRAG tear-out OK" } else { Write-Host "DRAG tear-out FAILED" }
+              } catch { Write-Host "DRAG FAILED: $_" }
             } catch { Write-Host "TABS FAILED: $_"; Get-Content "$env:LOCALAPPDATA\hyprv\hyprv.log" -Tail 15 -ErrorAction SilentlyContinue }
             try { Get-VM -Name "Lab VM" -ErrorAction Stop | Remove-VM -Force } catch {}
             try { Remove-VMSwitch -Name "Lab's switch" -Force -ErrorAction Stop } catch {}

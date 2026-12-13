@@ -1,5 +1,5 @@
-; HyprV Hardnd installer (Inno Setup 6). Built by CI:
-;   iscc /DMyAppVersion=1.9.6.0 "/DSourceDir=..\dist\HyprV Hardnd" installer\hyprv-hardened.iss
+﻿; HyprV Hardnd installer (Inno Setup 6). Saved as UTF-8 with BOM (French texts). Built by CI:
+;   iscc /DMyAppVersion=1.9.7.0 "/DSourceDir=..\dist\HyprV Hardnd" installer\hyprv-hardened.iss
 ; Installs into Program Files (only administrators can modify it, so an
 ; unelevated program can't swap a DLL that hyprv later loads elevated), adds a
 ; Start-menu shortcut (+ optional desktop one) and an uninstaller.
@@ -48,8 +48,22 @@ CloseApplications=yes
 Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "french";  MessagesFile: "compiler:Languages\French.isl"
 
+[CustomMessages]
+english.HvAdminsGroup=Hyper-V access:
+english.HvAdminsTask=Add my account to the "Hyper-V Administrators" group (HyprV Hardnd then starts without an administrator prompt; recommended)
+english.HvAdminsSignOut=Your account was added to the "Hyper-V Administrators" group. Sign out of Windows and sign back in once: from then on HyprV Hardnd starts without an administrator prompt.
+french.HvAdminsGroup=Accès à Hyper-V :
+french.HvAdminsTask=Ajouter mon compte au groupe « Administrateurs Hyper-V » (HyprV Hardnd se lance alors sans demande d'administrateur ; recommandé)
+french.HvAdminsSignOut=Votre compte a été ajouté au groupe « Administrateurs Hyper-V ». Déconnectez-vous de Windows puis reconnectez-vous une fois : ensuite, HyprV Hardnd se lancera sans demande d'administrateur.
+
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
+; Hyper-V lets members of the built-in "Hyper-V Administrators" group
+; (SID S-1-5-32-578, name translated per Windows language) manage it without
+; being elevated. HyprV Hardnd then runs unelevated: no UAC prompt at each
+; start, and Windows drag-and-drop (moving / tearing out tabs) works, which it
+; doesn't in an elevated WinUI app. Only offered when the group exists.
+Name: "hvadmins"; Description: "{cm:HvAdminsTask}"; GroupDescription: "{cm:HvAdminsGroup}"; Check: HyperVAdminsGroupExists
 
 [Files]
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
@@ -91,6 +105,136 @@ begin
       Result := True;
 end;
 
+// ---- "Hyper-V Administrators" membership ----------------------------------
+// All of it runs in Windows PowerShell 5.1 (present on every supported
+// Windows), with ADSI and WMI only: no module that the 32-bit PowerShell
+// lacks, and the group is found by its SID, not its translated name.
+const
+  HvKey = 'SOFTWARE\HyprV Hardnd';
+  HvAddedValue = 'HyperVAdminsAddedSid';   // set only when the installer added the account
+var
+  HvAddedNow: Boolean;
+  HvGroupChecked, HvGroupPresent: Boolean;
+
+function PowerShellExe: String;
+begin
+  Result := ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe');
+end;
+
+function RunPs(const Script: String; var Output: String): Integer;
+var
+  ResultCode: Integer;
+  Res: TExecOutput;
+  I: Integer;
+begin
+  Output := '';
+  Result := -1;
+  if ExecAndCaptureOutput(PowerShellExe,
+       '-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "' + Script + '"',
+       '', SW_HIDE, ewWaitUntilTerminated, ResultCode, Res) then
+  begin
+    Result := ResultCode;
+    for I := 0 to GetArrayLength(Res.StdOut) - 1 do
+      Output := Output + Trim(Res.StdOut[I]);
+  end;
+  Log(Format('PowerShell exit %d, output "%s"', [Result, Output]));
+end;
+
+// The group exists once Hyper-V is installed.
+function HyperVAdminsGroupExists: Boolean;
+var
+  Output: String;
+begin
+  if not HvGroupChecked then
+  begin
+    HvGroupPresent := RunPs('try { $n = (New-Object Security.Principal.SecurityIdentifier ''S-1-5-32-578'').Translate([Security.Principal.NTAccount]).Value; exit 0 } catch { exit 1 }', Output) = 0;
+    HvGroupChecked := True;
+  end;
+  Result := HvGroupPresent;
+end;
+
+// The account to add: the owner of Explorer in this Windows session, i.e. the
+// person signed in, even when someone else's administrator account elevated
+// Setup ("over the shoulder"). No file is involved, so nothing an unelevated
+// program could tamper with. Without Explorer (Server Core): Setup's own user.
+// Exit codes: 0 added (prints the SID), 10 already a member, 2 no group, 3 no user, 1 error.
+procedure AddToHyperVAdmins;
+var
+  Output: String;
+  Code: Integer;
+begin
+  Code := RunPs(
+    '$ErrorActionPreference = ''Stop''; ' +
+    'try { $g = (New-Object Security.Principal.SecurityIdentifier ''S-1-5-32-578'').Translate([Security.Principal.NTAccount]).Value.Split(''\'')[-1] } catch { exit 2 }; ' +
+    '$sess = (Get-Process -Id $PID).SessionId; ' +
+    '$sid = $null; ' +
+    'foreach ($e in @(Get-WmiObject Win32_Process -Filter (''Name=''''explorer.exe'''' AND SessionId='' + $sess))) { $o = $e.GetOwnerSid(); if ($o.ReturnValue -eq 0 -and $o.Sid) { $sid = $o.Sid; break } }; ' +
+    'if (-not $sid) { $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value }; ' +
+    'if (-not $sid) { exit 3 }; ' +
+    '$grp = [ADSI](''WinNT://./'' + $g + '',group''); ' +
+    'if ($grp.IsMember(''WinNT://'' + $sid)) { Write-Output $sid; exit 10 }; ' +
+    'try { $grp.Add(''WinNT://'' + $sid) } catch { exit 1 }; ' +
+    'Write-Output $sid; exit 0', Output);
+  if Code = 0 then
+  begin
+    HvAddedNow := True;
+    RegWriteStringValue(HKLM, HvKey, HvAddedValue, Output);
+    Log('Added to Hyper-V Administrators: ' + Output);
+  end
+  else if Code = 10 then
+    Log('Already in Hyper-V Administrators: ' + Output)
+  else
+    Log(Format('Could not add the account to Hyper-V Administrators (code %d).', [Code]));
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if (CurStep = ssPostInstall) and WizardIsTaskSelected('hvadmins') then
+    AddToHyperVAdmins;
+end;
+
+procedure CurPageChanged(CurPageID: Integer);
+begin
+  if (CurPageID = wpFinished) and HvAddedNow then
+    WizardForm.FinishedLabel.Caption := WizardForm.FinishedLabel.Caption + #13#10#13#10 +
+      CustomMessage('HvAdminsSignOut');
+end;
+
+function UninstallKeepsHvAdmins: Boolean;
+var
+  I: Integer;
+begin
+  Result := False;
+  for I := 1 to ParamCount do
+    if CompareText(ParamStr(I), '/KEEPHVADMINS') = 0 then
+      Result := True;
+end;
+
+// Uninstall: take the account out of the group only if this installer put it
+// there (not if it was already a member), and not during an update (the new
+// version's setup runs the old uninstaller with /KEEPHVADMINS).
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  Sid: String;
+  ResultCode: Integer;
+begin
+  if (CurUninstallStep <> usPostUninstall) or UninstallKeepsHvAdmins then
+    Exit;
+  if not RegQueryStringValue(HKLM, HvKey, HvAddedValue, Sid) then
+    Exit;
+  // Only a SID (S-1-...) is ever passed on.
+  if (Length(Sid) < 8) or (Copy(Sid, 1, 4) <> 'S-1-') or (Pos('''', Sid) > 0) or (Pos('"', Sid) > 0) or (Pos(' ', Sid) > 0) then
+    Exit;
+  Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
+    '-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "' +
+    'try { $g = (New-Object Security.Principal.SecurityIdentifier ''S-1-5-32-578'').Translate([Security.Principal.NTAccount]).Value.Split(''\'')[-1]; ' +
+    '$grp = [ADSI](''WinNT://./'' + $g + '',group''); if ($grp.IsMember(''WinNT://' + Sid + ''')) { $grp.Remove(''WinNT://' + Sid + ''') } } catch { exit 1 }"',
+    '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Log(Format('Removed from Hyper-V Administrators (exit %d): %s', [ResultCode, Sid]));
+  RegDeleteValue(HKLM, HvKey, HvAddedValue);
+  RegDeleteKeyIfEmpty(HKLM, HvKey);
+end;
+
 // Clean update: before installing, silently run the uninstaller of the version
 // already installed (same AppId, whatever its folder). It removes exactly the
 // files that version installed, so files the new version no longer ships
@@ -107,7 +251,9 @@ begin
   if not RegQueryStringValue(HKLM, UninstKey, 'InstallLocation', OldDir) then
     OldDir := '';
   Log('Removing the previous version: ' + UninstallString);
-  if not Exec(RemoveQuotes(UninstallString), '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART', '',
+  // /KEEPHVADMINS: an update must not take the account out of "Hyper-V
+  // Administrators" (uninstallers that don't know the switch ignore it).
+  if not Exec(RemoveQuotes(UninstallString), '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /KEEPHVADMINS', '',
               SW_HIDE, ewWaitUntilTerminated, ResultCode) then
   begin
     Log('Previous uninstaller could not be started; installing over it.');

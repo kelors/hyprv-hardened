@@ -71,6 +71,7 @@ during a full review of the code. See the [CHANGELOG](CHANGELOG.md) for details.
    socket service the guest tools use (the installer does this for you).
 
 If your account isn't in "Hyper-V Administrators", hyprv asks for administrator rights (UAC).
+The installer offers to add it (option ticked by default; sign out and back in once afterwards).
 
 **Language:** English or French, following the Windows display language; change it in
 **App settings → General → Language** (applied after a restart).
@@ -97,8 +98,8 @@ don't have this feature: install 1.5.0 manually once.
 - **Unsigned:** Windows SmartScreen may warn ("Windows protected your PC" / "Unknown
   publisher"). Check the SHA-256 hash before running it.
 - **Administrator rights:** Hyper-V's WMI API only answers administrators and members of
-  "Hyper-V Administrators". **Recommended:** add your account to that group (elevated
-  PowerShell: `Add-LocalGroupMember -SID "S-1-5-32-578" -Member $env:USERNAME`, then sign out
+  "Hyper-V Administrators". **Recommended:** add your account to that group (the installer's
+  "Hyper-V access" option does it, or elevated PowerShell: `Add-LocalGroupMember -SID "S-1-5-32-578" -Member $env:USERNAME`, then sign out
   and back in): hyprv then runs without UAC, which is safer. Otherwise it asks for UAC at launch;
   in that case keep its folder somewhere only administrators can modify (e.g.
   `C:\Program Files\HyprV Hardnd`).
@@ -167,7 +168,8 @@ les bugs trouvés lors d'une relecture complète du code. Le détail est dans le
    service de socket Hyper-V utilisé par les outils invité (l'installeur le fait pour toi).
 
 Si ton compte n'est pas dans « Administrateurs Hyper-V », hyprv demande les droits
-administrateur (UAC).
+administrateur (UAC). L'installeur propose de l'y ajouter (option cochée par défaut ; il faut
+ensuite se déconnecter puis se reconnecter une fois).
 
 **Langue :** français ou anglais, selon la langue d'affichage de Windows ; modifiable dans
 **App settings → General → Language** (« Paramètres → Général → Langue » en français),
@@ -199,7 +201,7 @@ fonction : installe la 1.5.0 à la main une fois.
   « Éditeur inconnu ». Vérifie l'empreinte SHA-256 avant de l'exécuter.
 - **Droits administrateur :** l'API Hyper-V (WMI) ne répond qu'aux administrateurs et aux
   membres du groupe « Administrateurs Hyper-V ». **Recommandé :** ajoute ton compte à ce
-  groupe (PowerShell admin : `Add-LocalGroupMember -SID "S-1-5-32-578" -Member $env:USERNAME`,
+  groupe (option « Accès à Hyper-V » de l'installeur, ou PowerShell admin : `Add-LocalGroupMember -SID "S-1-5-32-578" -Member $env:USERNAME`,
   puis déconnexion/reconnexion) : hyprv tourne alors sans UAC, ce qui est plus sûr. Sinon il
   demande l'UAC au lancement ; dans ce cas, place son dossier dans un emplacement que seuls
   les administrateurs peuvent modifier (ex. `C:\Program Files\HyprV Hardnd`).

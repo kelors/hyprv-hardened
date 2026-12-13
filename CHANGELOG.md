@@ -3,6 +3,27 @@
 All notable changes of this fork compared with upstream
 [jxy-s/hyprv](https://github.com/jxy-s/hyprv) (based on upstream commit `26ffce7`).
 
+## [v1.9.7-hardened] - 2026-12-13
+
+### Added
+- **Installer: "Hyper-V access" option (ticked by default).** It adds the account signed in to
+  Windows to the built-in "Hyper-V Administrators" group (found by its SID, so in any Windows
+  language). After signing out and back in once, HyprV Hardnd starts without an administrator
+  prompt, like Steam or Discord after their installation, and runs unelevated, which is also
+  safer. The account is taken out of the group on uninstall, only if the installer had put it
+  there; an update keeps it. Only offered when Hyper-V is installed.
+
+### Fixed
+- **Moving and tearing out tabs.** Windows' drag-and-drop doesn't work in an elevated WinUI
+  app (microsoft-ui-xaml issue #7690), so dragging a tab did nothing when HyprV Hardnd ran as
+  administrator. Running unelevated (the option above) makes it work.
+
+### Tests
+- The installer adds the account to the group, an update keeps it, uninstalling removes it.
+- A tab is dragged out of the tab strip like a hand would (it records that the drag can't start
+  in the elevated CI session); the log now says why a tab drag is cancelled.
+- The guest agents of the latest release and of v1.9.5 (agent 1.0) are run against this version.
+
 ## [v1.9.6-hardened] - 2026-12-13
 
 ### Fixed

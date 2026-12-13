@@ -763,6 +763,22 @@ jobs:
           $inst = "$env:ProgramFiles\HyprV Hardnd"
           if (-not (Test-Path "$inst\HyprV Hardnd.exe")) { throw "HyprV Hardnd.exe not installed" }
           Write-Host "Installed to $inst - OK"
+          # "Hyper-V Administrators" (S-1-5-32-578): the installer adds the
+          # signed-in account and records it; an update keeps it; uninstalling
+          # takes it out again (only because the installer had added it).
+          function HvMembers {
+            $n = (New-Object Security.Principal.SecurityIdentifier 'S-1-5-32-578').Translate([Security.Principal.NTAccount]).Value.Split('\')[-1]
+            $g = [ADSI]("WinNT://./$n,group")
+            @($g.Invoke('Members') | ForEach-Object { (New-Object Security.Principal.SecurityIdentifier ([byte[]]$_.GetType().InvokeMember('objectSid', 'GetProperty', $null, $_, $null)), 0).Value })
+          }
+          function HvAddedSid { (Get-ItemProperty 'HKLM:\SOFTWARE\HyprV Hardnd' -Name HyperVAdminsAddedSid -ErrorAction SilentlyContinue).HyperVAdminsAddedSid }
+          $hvSid = HvAddedSid
+          Write-Host "HVADMINS added by setup: '$hvSid'; members: $((HvMembers) -join ', ')"
+          if (-not $hvSid -or (HvMembers) -notcontains $hvSid) { throw "HVADMINS: the account was not added to Hyper-V Administrators" }
+          $pR = Start-Process dist\HyprV-Hardnd-Setup-x64.exe -ArgumentList '/SILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
+          if ($pR.ExitCode -ne 0) { throw "reinstall failed ($($pR.ExitCode))" }
+          if ((HvAddedSid) -ne $hvSid -or (HvMembers) -notcontains $hvSid) { throw "HVADMINS: an update took the account out of the group" }
+          Write-Host "HVADMINS kept across an update - OK"
           # Upgrade test: install the latest PUBLISHED release first, then this
           # build in update mode (/SILENT). The installed folder must then hold
           # exactly this build's files (+ the uninstaller): nothing stale left.
@@ -800,6 +816,10 @@ jobs:
           $u = Start-Process "$inst\unins000.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
           if ($u.ExitCode -ne 0) { throw "silent uninstall failed ($($u.ExitCode))" }
           Write-Host "Uninstall - OK"
+          Start-Sleep -Seconds 3
+          if ((HvMembers) -contains $hvSid) { throw "HVADMINS: uninstall left the account in the group" }
+          if (HvAddedSid) { throw "HVADMINS: uninstall left its registry note" }
+          Write-Host "HVADMINS removed on uninstall - OK"
 
       - name: Zip + SHA-256 sums
         shell: pwsh

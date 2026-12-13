@@ -231,7 +231,8 @@ begin
     '$grp = [ADSI](''WinNT://./'' + $g + '',group''); if ($grp.IsMember(''WinNT://' + Sid + ''')) { $grp.Remove(''WinNT://' + Sid + ''') } } catch { exit 1 }"',
     '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
   Log(Format('Removed from Hyper-V Administrators (exit %d): %s', [ResultCode, Sid]));
-  RegDeleteValue(HKLM, HvKey, HvAddedValue);
+  if not RegDeleteValue(HKLM, HvKey, HvAddedValue) then
+    Log('Could not delete the registry note ' + HvKey + '\' + HvAddedValue);
   RegDeleteKeyIfEmpty(HKLM, HvKey);
 end;
 

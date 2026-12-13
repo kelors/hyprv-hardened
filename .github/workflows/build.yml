@@ -795,8 +795,10 @@ jobs:
           }
           catch { $haveOld = $false; Write-Host "::warning::could not get a previous installer ($($_.Exception.Message)) - upgrade test skipped" }
           if ($haveOld) {
-            $u0 = Start-Process "$inst\unins000.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
+            $u0 = Start-Process "$inst\unins000.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/LOG=$env:RUNNER_TEMP\uninst0.log" -Wait -PassThru
             Start-Sleep -Seconds 3
+            Get-Content "$env:RUNNER_TEMP\uninst0.log" -ErrorAction SilentlyContinue | Select-String 'Hyper-V|registry note' | ForEach-Object { Write-Host "  uninst0.log: $_" }
+            Write-Host "HVADMINS after the first uninstall: note='$(HvAddedSid)' member=$((HvMembers) -contains $hvSid)"
             $p0 = Start-Process $old -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
             if ($p0.ExitCode -ne 0) { throw "install of the previous release failed ($($p0.ExitCode))" }
             # A file the old version "installed" that the new one doesn't ship
@@ -813,7 +815,8 @@ jobs:
             }
             Write-Host "Upgrade from the published release - OK (identical file set)"
           }
-          $u = Start-Process "$inst\unins000.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
+          Write-Host "HVADMINS before the final uninstall: note='$(HvAddedSid)' member=$((HvMembers) -contains $hvSid)"
+          $u = Start-Process "$inst\unins000.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/LOG=$env:RUNNER_TEMP\uninst.log" -Wait -PassThru
           if ($u.ExitCode -ne 0) { throw "silent uninstall failed ($($u.ExitCode))" }
           Write-Host "Uninstall - OK"
           # The uninstaller finishes in a second process (it deletes its own
@@ -821,6 +824,8 @@ jobs:
           for ($i = 0; $i -lt 120 -and ((Test-Path "$inst\unins000.exe") -or (Test-Path "$inst\unins000.dat") -or (HvAddedSid)); $i++) { Start-Sleep -Milliseconds 500 }
           Start-Sleep -Seconds 1
           if ((HvMembers) -contains $hvSid) { throw "HVADMINS: uninstall left the account in the group" }
+          Get-Content "$env:RUNNER_TEMP\uninst.log" -ErrorAction SilentlyContinue | Select-String 'Hyper-V|registry note|PowerShell|Uninstall' | ForEach-Object { Write-Host "  uninst.log: $_" }
+          Write-Host "HVADMINS after: note64='$(HvAddedSid)' note32='$((Get-ItemProperty 'HKLM:\SOFTWARE\WOW6432Node\HyprV Hardnd' -Name HyperVAdminsAddedSid -ErrorAction SilentlyContinue).HyperVAdminsAddedSid)'"
           if (HvAddedSid) { throw "HVADMINS: uninstall left its registry note" }
           Write-Host "HVADMINS removed on uninstall - OK"
 

@@ -172,7 +172,10 @@ begin
     'if (-not $sid) { $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value }; ' +
     'if (-not $sid) { exit 3 }; ' +
     '$grp = [ADSI](''WinNT://./'' + $g + '',group''); ' +
-    'if ($grp.IsMember(''WinNT://'' + $sid)) { Write-Output $sid; exit 10 }; ' +
+    // ADSI IsMember() answers False for a member named by SID: compare the
+    // members' SIDs instead.
+    '$m = @($grp.Invoke(''Members'') | ForEach-Object { (New-Object Security.Principal.SecurityIdentifier ([byte[]]$_.GetType().InvokeMember(''objectSid'', ''GetProperty'', $null, $_, $null)), 0).Value }); ' +
+    'if ($m -contains $sid) { Write-Output $sid; exit 10 }; ' +
     'try { $grp.Add(''WinNT://'' + $sid) } catch { exit 1 }; ' +
     'Write-Output $sid; exit 0', Output);
   if Code = 0 then
@@ -229,9 +232,10 @@ begin
   ExecAndLogOutput(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
     '-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "' +
     'try { $g = (New-Object Security.Principal.SecurityIdentifier ''S-1-5-32-578'').Translate([Security.Principal.NTAccount]).Value.Split(''\'')[-1]; ' +
-    '$grp = [ADSI](''WinNT://./'' + $g + '',group''); $m = $grp.IsMember(''WinNT://' + Sid + '''); Write-Output (''group='' + $g + '' member before='' + $m); ' +
-    'if ($m) { $grp.Remove(''WinNT://' + Sid + ''') }; ' +
-    'Write-Output (''member after='' + ([ADSI](''WinNT://./'' + $g + '',group'')).IsMember(''WinNT://' + Sid + ''')) } catch { Write-Output $_.Exception.Message; exit 1 }"',
+    'function Has { @(([ADSI](''WinNT://./'' + $g + '',group'')).Invoke(''Members'') | ForEach-Object { (New-Object Security.Principal.SecurityIdentifier ([byte[]]$_.GetType().InvokeMember(''objectSid'', ''GetProperty'', $null, $_, $null)), 0).Value }) -contains ''' + Sid + ''' }; ' +
+    '$m = Has; Write-Output (''group='' + $g + '' member before='' + $m); ' +
+    'if ($m) { ([ADSI](''WinNT://./'' + $g + '',group'')).Remove(''WinNT://' + Sid + ''') }; ' +
+    'Write-Output (''member after='' + (Has)) } catch { Write-Output $_.Exception.Message; exit 1 }"',
     '', SW_HIDE, ewWaitUntilTerminated, ResultCode, nil);
   Log(Format('Removed from Hyper-V Administrators (exit %d): %s', [ResultCode, Sid]));
   if not RegDeleteValue(HKLM, HvKey, HvAddedValue) then

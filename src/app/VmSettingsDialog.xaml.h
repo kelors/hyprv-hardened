@@ -398,6 +398,7 @@ namespace winrt::hyprv_app::implementation
         // 2 = Open Source Shielded). Resolved from the VM's stored
         // SecureBootTemplateId GUID at load; -1 if unrecognized.
         int                             m_origSecureBootTemplateIndex = 0;
+        std::wstring                    m_otherSecureBootTemplateId;   // a template not in kSecureBootTemplates
         // Boot order: the original BootSourceOrder reference strings in their
         // load-time order. Save reads bootOrderList's current order and only
         // calls SetBootOrder if it differs. Empty for Gen 1 / no boot entries.

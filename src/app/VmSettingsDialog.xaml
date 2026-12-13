@@ -206,7 +206,7 @@
                                        Style="{StaticResource FieldLabel}" />
                             <NumberBox Grid.Row="0" Grid.Column="1"
                                        x:Name="memStartupBox"
-                                       Minimum="32" Maximum="262144"
+                                       Minimum="32"
                                        SpinButtonPlacementMode="Inline"
                                        SmallChange="64" LargeChange="1024"
                                        FontSize="12" MinHeight="28" />
@@ -223,7 +223,7 @@
                                        Style="{StaticResource FieldLabel}" />
                             <NumberBox Grid.Row="2" Grid.Column="1"
                                        x:Name="memMinBox"
-                                       Minimum="32" Maximum="262144"
+                                       Minimum="32"
                                        SpinButtonPlacementMode="Inline"
                                        SmallChange="64" LargeChange="1024"
                                        FontSize="12" MinHeight="28" />
@@ -232,7 +232,7 @@
                                        Style="{StaticResource FieldLabel}" />
                             <NumberBox Grid.Row="3" Grid.Column="1"
                                        x:Name="memMaxBox"
-                                       Minimum="32" Maximum="1048576"
+                                       Minimum="32"
                                        SpinButtonPlacementMode="Inline"
                                        SmallChange="64" LargeChange="1024"
                                        FontSize="12" MinHeight="28" />
@@ -302,7 +302,7 @@
                                        Style="{StaticResource FieldLabel}" />
                             <NumberBox Grid.Row="0" Grid.Column="1"
                                        x:Name="cpuCountBox"
-                                       Minimum="1" Maximum="240"
+                                       Minimum="1"
                                        SpinButtonPlacementMode="Inline"
                                        SmallChange="1" LargeChange="4"
                                        FontSize="12" MinHeight="28"
@@ -386,7 +386,7 @@
                                        Style="{StaticResource FieldLabel}" />
                             <NumberBox Grid.Row="0" Grid.Column="1"
                                        x:Name="numaMaxProcsBox"
-                                       Minimum="1" Maximum="256"
+                                       Minimum="1"
                                        SpinButtonPlacementMode="Inline"
                                        SmallChange="1" LargeChange="4"
                                        FontSize="12" MinHeight="28"
@@ -396,7 +396,7 @@
                                        Style="{StaticResource FieldLabel}" />
                             <NumberBox Grid.Row="1" Grid.Column="1"
                                        x:Name="numaMaxMemoryBox"
-                                       Minimum="8" Maximum="4194304"
+                                       Minimum="8"
                                        SpinButtonPlacementMode="Inline"
                                        SmallChange="256" LargeChange="2048"
                                        FontSize="12" MinHeight="28"
@@ -406,7 +406,7 @@
                                        Style="{StaticResource FieldLabel}" />
                             <NumberBox Grid.Row="2" Grid.Column="1"
                                        x:Name="numaMaxNodesBox"
-                                       Minimum="1" Maximum="64"
+                                       Minimum="1"
                                        SpinButtonPlacementMode="Inline"
                                        SmallChange="1" LargeChange="4"
                                        FontSize="12" MinHeight="28"
@@ -416,7 +416,7 @@
                                        Style="{StaticResource FieldLabel}" />
                             <NumberBox Grid.Row="3" Grid.Column="1"
                                        x:Name="numaThreadsBox"
-                                       Minimum="0" Maximum="2"
+                                       Minimum="0"
                                        SpinButtonPlacementMode="Inline"
                                        SmallChange="1" LargeChange="1"
                                        FontSize="12" MinHeight="28"

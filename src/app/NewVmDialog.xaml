@@ -189,7 +189,7 @@
                                 <TextBlock Grid.Row="0" Grid.Column="0" Text="Startup memory (MB)" Style="{StaticResource FieldLabel}" />
                                 <StackPanel Grid.Row="0" Grid.Column="1" Orientation="Horizontal" Spacing="8">
                                     <NumberBox x:Name="memBox"
-                                               Value="2048" Minimum="32" Maximum="1048576"
+                                               Value="2048" Minimum="32"
                                                SpinButtonPlacementMode="Inline"
                                                SmallChange="256" LargeChange="1024"
                                                FontSize="12" MinHeight="28" Width="240" />
@@ -213,7 +213,7 @@
                                           FontSize="12" MinHeight="26" VerticalAlignment="Center" />
                                 <TextBlock Grid.Row="2" Grid.Column="0" Text="Virtual processors" Style="{StaticResource FieldLabel}" />
                                 <NumberBox Grid.Row="2" Grid.Column="1" x:Name="cpuBox"
-                                           Value="2" Minimum="1" Maximum="240"
+                                           Value="2" Minimum="1"
                                            SpinButtonPlacementMode="Inline"
                                            SmallChange="1" LargeChange="4"
                                            FontSize="12" MinHeight="28"

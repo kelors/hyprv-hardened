@@ -4196,7 +4196,29 @@ namespace winrt::hyprv_app::implementation
         // notes: "Linked clone of <source> / <checkpoint> (date)." — find the
         // ones that depend on this checkpoint (or, for a subtree, on any
         // checkpoint of this VM, to stay on the safe side).
+        // Primary check: the disks' real parent chains (any VM whose disks are
+        // built on this checkpoint's disks, whatever its name or notes say,
+        // including clones made by other tools). The notes are a second
+        // source, kept for when the disk check can't be done.
         std::wstring dependents;
+        auto addDependent = [&dependents](std::wstring const& n) {
+            if ((L", " + dependents + L", ").find(L", " + n + L", ") != std::wstring::npos) return;
+            if (!dependents.empty()) dependents += L", ";
+            dependents += n;
+        };
+        {
+            auto& mgr = hyprv::app::vm::VMManager::Instance();
+            std::vector<std::wstring> snapIds;
+            if (auto src = mgr.GetByGuid(vmGuid))
+                for (auto const& sn : src->snapshots)
+                    if (subtree || sn.path == path) snapIds.push_back(sn.instanceId);   // subtree: all, to stay safe
+            std::vector<std::wstring> built;
+            std::wstring err;
+            if (mgr.VmsBuiltOnCheckpoints(vmGuid, snapIds, built, &err))
+                for (auto const& n : built) addDependent(n);
+            else
+                HyprvAppLog(L"[main] linked-clone disk check failed: %s", err.c_str());
+        }
         if (!name.empty())
         {
             auto& mgr = hyprv::app::vm::VMManager::Instance();
@@ -4207,11 +4229,7 @@ namespace winrt::hyprv_app::implementation
                 const std::wstring exact = L"Linked clone of " + srcName + L" / " + name + L" (";
                 const std::wstring any   = L"Linked clone of " + srcName + L" / ";
                 for (auto const& vm : mgr.GetAll())
-                {
-                    if (vm.notes.rfind(subtree ? any : exact, 0) != 0) continue;
-                    if (!dependents.empty()) dependents += L", ";
-                    dependents += vm.elementName;
-                }
+                    if (vm.notes.rfind(subtree ? any : exact, 0) == 0) addDependent(vm.elementName);
             }
         }
         const bool linkedBase = name.rfind(L"Linked clone base - ", 0) == 0 || !dependents.empty();

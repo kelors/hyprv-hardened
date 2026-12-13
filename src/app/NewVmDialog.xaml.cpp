@@ -208,14 +208,15 @@ namespace winrt::hyprv_app::implementation
         }
 
         // Default virtual processors to the host's logical-processor count
-        // (what the user asked for) — capped at the NumberBox maximum. Hyper-V
-        // allows up to the host LP count anyway.
+        // (what the user asked for), which is also Hyper-V's own ceiling for
+        // a VM on this host: no fixed number that a bigger host would exceed.
+        // Memory has no fixed ceiling either; Hyper-V validates it.
         if (auto box = cpuBox())
         {
             DWORD lps = GetActiveProcessorCount(ALL_PROCESSOR_GROUPS);
             if (lps == 0) lps = 1;
-            double capped = std::min<double>(static_cast<double>(lps), box.Maximum());
-            box.Value(capped);
+            box.Maximum(static_cast<double>(lps));
+            box.Value(static_cast<double>(lps));
         }
 
         try { m_defaultVhdDir = hyprv::app::vm::VMManager::Instance().GetDefaultVhdDirectory(); }

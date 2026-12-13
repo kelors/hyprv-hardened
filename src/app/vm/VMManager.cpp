@@ -2151,6 +2151,109 @@ namespace hyprv::app::vm
         }
     }
 
+    bool VMManager::VmsBuiltOnCheckpoints(std::wstring const& guid,
+                                          std::vector<std::wstring> const& snapshotInstanceIds,
+                                          std::vector<std::wstring>& names, std::wstring* error)
+    {
+        names.clear();
+        if (!m_scope || guid.empty() || snapshotInstanceIds.empty()) return true;
+        try
+        {
+            auto ims = m_scope->GetInstance(L"Msvm_ImageManagementService");
+            if (!ims) { if (error) *error = L"no image management service"; return false; }
+
+            std::vector<std::wstring> snapIds;
+            for (auto const& iid : snapshotInstanceIds)
+            {
+                auto id = hyprv::pure::SystemIdFromInstanceId(iid);
+                if (!id.empty()) snapIds.push_back(id);
+            }
+            // This VM and all its checkpoints: their references are not "other VMs".
+            std::vector<std::wstring> ownIds{ hyprv::pure::ToLower(guid) };
+            for (auto const& r : m_scope->QueryStrict((L"SELECT InstanceID FROM Msvm_VirtualSystemSettingData "
+                                                       L"WHERE VirtualSystemIdentifier='" + guid + L"'").c_str()))
+            {
+                auto id = hyprv::pure::SystemIdFromInstanceId(r.GetString(L"InstanceID").value_or(std::wstring{}));
+                if (!id.empty()) ownIds.push_back(id);
+            }
+            auto in = [](std::vector<std::wstring> const& v, std::wstring const& x) {
+                return std::find(v.begin(), v.end(), x) != v.end();
+            };
+
+            std::vector<std::wstring> checkpointFiles;                       // normalised
+            std::vector<std::pair<std::wstring, std::wstring>> otherRefs;   // path, owner system id
+            for (auto const& row : m_scope->QueryStrict(
+                    L"SELECT InstanceID, HostResource FROM Msvm_StorageAllocationSettingData"))
+            {
+                std::wstring sys = hyprv::pure::SystemIdFromInstanceId(row.GetString(L"InstanceID").value_or(std::wstring{}));
+                for (auto const& res : row.GetStringArray(L"HostResource"))
+                {
+                    if (res.empty()) continue;
+                    if (in(snapIds, sys)) checkpointFiles.push_back(hyprv::pure::NormPath(res));
+                    else if (!sys.empty() && !in(ownIds, sys)) otherRefs.emplace_back(res, sys);
+                }
+            }
+            if (checkpointFiles.empty()) return true;
+
+            std::unordered_map<std::wstring, std::wstring> parentCache;
+            auto parentOf = [&](std::wstring const& path) -> std::wstring {
+                const std::wstring key = hyprv::pure::NormPath(path);
+                if (auto it = parentCache.find(key); it != parentCache.end()) return it->second;
+                auto mi = ims.SpawnMethodIn(L"GetVirtualHardDiskSettingData");
+                mi.Set(L"Path", path);
+                auto out = ims.InvokeMethod(L"GetVirtualHardDiskSettingData", mi);
+                std::wstring parent;
+                if (out.GetUInt32(L"ReturnValue").value_or(~0u) == 0)
+                    parent = hyprv::pure::CimXmlStringProperty(out.GetString(L"SettingData").value_or(std::wstring{}),
+                                                               L"ParentPath");
+                parentCache[key] = parent;   // not a VHD (ISO...) or unreadable: chain ends
+                return parent;
+            };
+
+            auto& self = *this;
+            auto nameOf = [&self](std::wstring const& sys) -> std::wstring {
+                if (auto vm = self.GetByGuid(sys)) return vm->elementName;
+                for (auto const& vm : self.GetAll())   // a checkpoint of another VM
+                    for (auto const& sn : vm.snapshots)
+                        if (hyprv::pure::SystemIdFromInstanceId(sn.instanceId) == sys)
+                            return vm.elementName + L" (" + sn.elementName + L")";
+                return sys;
+            };
+            for (auto const& [path, sys] : otherRefs)
+            {
+                std::wstring cur = path;
+                std::vector<std::wstring> seen;
+                for (int depth = 0; depth < 64 && !cur.empty(); ++depth)
+                {
+                    const std::wstring n = hyprv::pure::NormPath(cur);
+                    if (in(seen, n)) break;   // loop guard
+                    seen.push_back(n);
+                    if (in(checkpointFiles, n))
+                    {
+                        std::wstring name = nameOf(sys);
+                        if (!in(names, name)) names.push_back(name);
+                        break;
+                    }
+                    if (GetFileAttributesW(cur.c_str()) == INVALID_FILE_ATTRIBUTES) break;
+                    cur = parentOf(cur);
+                }
+            }
+            return true;
+        }
+        catch (hyprv::wmi::WmiException const& e)
+        {
+            if (error) *error = e.whatW;
+            HyprvAppLog(L"[vmm] VmsBuiltOnCheckpoints failed: %s", e.whatW.c_str());
+            return false;
+        }
+        catch (...)
+        {
+            if (error) *error = L"unexpected error";
+            HyprvAppLog(L"[vmm] VmsBuiltOnCheckpoints failed (unexpected)");
+            return false;
+        }
+    }
+
     VMManager::DiskDeletionPlan VMManager::PlanDiskDeletion(std::wstring const& guid)
     {
         DiskDeletionPlan plan;

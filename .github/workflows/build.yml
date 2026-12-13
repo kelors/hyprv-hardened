@@ -217,6 +217,25 @@ jobs:
           $ErrorActionPreference = 'Continue'
           & guest-build\guest_channel_test.exe (Resolve-Path guest-build\hyprv-guest-agent.exe).Path
           if ($LASTEXITCODE -ne 0) { throw "guest channel tests failed" }
+          # Compatibility: the agent shipped with the published release (already
+          # installed in users' VMs) against this version's bridge.
+          try {
+            $all = Invoke-RestMethod "https://api.github.com/repos/${{ github.repository }}/releases" -Headers @{ Authorization = "Bearer ${{ github.token }}" }
+            $tag = ($all | ForEach-Object { $_ } | Where-Object { $_.assets.name -contains 'HyprV-Hardnd-x64.zip' } | Select-Object -First 1).tag_name
+            $old = "$env:RUNNER_TEMP\old-release"
+            Invoke-WebRequest "https://github.com/${{ github.repository }}/releases/download/$tag/HyprV-Hardnd-x64.zip" -OutFile "$old.zip"
+            Expand-Archive "$old.zip" $old -Force
+            $oldIso = (Get-ChildItem $old -Recurse -Filter 'HyprV-Guest-Tools.iso' | Select-Object -First 1).FullName
+            if (-not $oldIso) { throw "no guest tools disc in $tag" }
+            $m = Mount-DiskImage -ImagePath $oldIso -PassThru
+            $ov = $null; for ($i = 0; $i -lt 40 -and -not $ov.DriveLetter; $i++) { Start-Sleep -Milliseconds 250; $ov = $m | Get-Volume }
+            # Renamed: a file name containing "Setup" makes the agent install itself.
+            Copy-Item "$($ov.DriveLetter):\HyprV-Guest-Tools-Setup.exe" "$env:RUNNER_TEMP\old-agent.exe"
+            Dismount-DiskImage -ImagePath $oldIso | Out-Null
+            Write-Host "OLD AGENT from $tag"
+            & guest-build\guest_channel_test.exe --old-agent "$env:RUNNER_TEMP\old-agent.exe"
+            if ($LASTEXITCODE -ne 0) { throw "older agent compatibility failed" }
+          } catch { Write-Host "OLD AGENT check: $_"; throw }
           # The app normally runs WITHOUT administrator rights: can a standard account
           # listen on the service? Real local accounts, not elevated.
           $exe = (Resolve-Path guest-build\guest_channel_test.exe).Path
@@ -687,11 +706,27 @@ jobs:
       - name: Installer (Inno Setup)
         shell: pwsh
         run: |
-          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
-          if (-not (Test-Path $iscc)) {
+          # Any installed Inno Setup (6, or a later one), not one fixed folder.
+          function FindIscc {
+            $c = Get-Command ISCC.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($c) { return $c.Source }
+            foreach ($root in @(${env:ProgramFiles(x86)}, $env:ProgramFiles)) {
+              if (-not $root) { continue }
+              $f = Get-ChildItem $root -Directory -Filter 'Inno Setup*' -ErrorAction SilentlyContinue |
+                   Sort-Object Name -Descending | ForEach-Object { Join-Path $_.FullName 'ISCC.exe' } |
+                   Where-Object { Test-Path $_ } | Select-Object -First 1
+              if ($f) { return $f }
+            }
+            return $null
+          }
+          $iscc = FindIscc
+          if (-not $iscc) {
             choco install innosetup -y --no-progress
             if ($LASTEXITCODE -ne 0) { throw "Inno Setup install failed" }
+            $iscc = FindIscc
+            if (-not $iscc) { throw "ISCC.exe not found after installing Inno Setup" }
           }
+          Write-Host "Inno Setup compiler: $iscc"
           $ver = (Select-String -Path src\app\hyprv.rc -Pattern 'VALUE "FileVersion",\s*"([\d.]+)"').Matches[0].Groups[1].Value
           & $iscc /Qp "/DMyAppVersion=$ver" "/DSourceDir=..\dist\HyprV Hardnd" installer\hyprv-hardened.iss
           if ($LASTEXITCODE -ne 0) { throw "ISCC failed" }

@@ -626,6 +626,7 @@
 { L"REMOTE HOSTS", L"HÔTES DISTANTS" },
 { L"Add remote host", L"Ajouter un hôte distant" },
 { L"No saved hosts yet. Add a machine to connect to it over RDP.", L"Aucun hôte enregistré. Ajoutez une machine pour vous y connecter en RDP." },
+{ L"Other template (kept as is): ", L"Autre modèle (conservé tel quel) : " },
 { L"kernel", L"noyau" },
 { L"Not reported by the VM", L"Non communiqué par la VM" },
 { L"No virtual machines", L"Aucune machine virtuelle" },

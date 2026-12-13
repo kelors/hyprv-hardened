@@ -125,19 +125,33 @@ namespace hyprv::rdphost
 
         bool ActivateAx(HWND parent, int w, int h)
         {
-            // ATL 14.x v143 registers "AtlAxWin140". v145 likely differs — verify per toolset.
-            ax = CreateWindowExW(0, L"AtlAxWin140", L"MsTscAx.MsTscAx.9",
-                WS_CHILD | WS_VISIBLE, 0, 0, w, h, parent, nullptr,
-                GetModuleHandleW(nullptr), nullptr);
-            if (!ax) { OutputDebugStringW(L"[rdphost] AtlAxWin create failed\n"); return false; }
-
-            if (FAILED(AtlAxGetControl(ax, &unk)) || !unk)
+            // The ActiveX host window class comes from the ATL we link
+            // (CAxWindow::GetWndClassName, "AtlAxWin140" for ATL 14), not a
+            // hard-coded name that a future toolset could change.
+            // The control: "MsTscAx.MsTscAx.9" is the documented ProgID for
+            // the client that implements IMsRdpClient9. If a future Windows
+            // ever drops that versioned ProgID, the version-independent
+            // "MsTscAx.MsTscAx" (newest client) is tried; newer clients keep
+            // implementing the older IMsRdpClientN interfaces.
+            for (const wchar_t* progId : { L"MsTscAx.MsTscAx.9", L"MsTscAx.MsTscAx" })
             {
-                OutputDebugStringW(L"[rdphost] AtlAxGetControl failed\n");
-                return false;
+                ax = CreateWindowExW(0, CAxWindow::GetWndClassName(), progId,
+                    WS_CHILD | WS_VISIBLE, 0, 0, w, h, parent, nullptr,
+                    GetModuleHandleW(nullptr), nullptr);
+                if (!ax) { OutputDebugStringW(L"[rdphost] AtlAxWin create failed\n"); continue; }
+                if (SUCCEEDED(AtlAxGetControl(ax, &unk)) && unk)
+                {
+                    rdp = unk;
+                    if (rdp) break;
+                    OutputDebugStringW(L"[rdphost] QI IMsRdpClient9 failed\n");
+                }
+                else OutputDebugStringW(L"[rdphost] AtlAxGetControl failed\n");
+                rdp.Release();
+                unk.Release();
+                DestroyWindow(ax);
+                ax = nullptr;
             }
-            rdp = unk;
-            if (!rdp) { OutputDebugStringW(L"[rdphost] QI IMsRdpClient9 failed\n"); return false; }
+            if (!ax || !rdp) return false;
 
             // Bind the event sink via the IMsTscAxEvents connection point.
             CComPtr<IConnectionPointContainer> cpc;

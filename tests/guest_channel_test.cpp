@@ -180,6 +180,49 @@ int wmain(int argc, wchar_t** argv)
     std::wstring err;
     CHECK(hg::GuestBridge::EnsureServiceRegistered(&err), "service id registered on the host");
 
+    // ---------------- Compatibility: an already installed (older) agent ----------------
+    // guest_channel_test --old-agent <exe>: the real bridge (this version) with
+    // a real agent from an earlier release, which drops the connection on any
+    // message type it doesn't know. It must stay connected (no reconnect loop)
+    // and simply not be asked for the OS info.
+    if (agentExe == L"--old-agent" && argc >= 3)
+    {
+        const std::wstring oldExe = argv[2];
+        std::printf("C. host bridge (this version) vs an older real agent\n");
+        static std::atomic<int> connects{ 0 };
+        hg::BridgeOptions copt;
+        copt.log = [](std::wstring const& m) {
+            if (m.find(L"connected: ") != std::wstring::npos && m.find(L"disconnected") == std::wstring::npos) ++connects;
+            std::wprintf(L"    log: %s\n", m.c_str());
+        };
+        copt.sharingEnabled = [](std::wstring const&) { return true; };
+        copt.acceptLoopback = true;
+        auto& cb = hg::GuestBridge::Instance();
+        cb.SetActiveVmOverride(L"loopback");
+        CHECK(cb.Start(copt), "bridge listens");
+        std::wstring cmdOld = L"\"" + oldExe + L"\" --loopback";
+        STARTUPINFOW osi{ sizeof(osi) };
+        PROCESS_INFORMATION opi{};
+        CHECK(CreateProcessW(oldExe.c_str(), cmdOld.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &osi, &opi) != FALSE,
+              "older agent started");
+        bool up = false;
+        for (int i = 0; i < 40 && !up; ++i) { Sleep(500); up = cb.IsConnected(L"loopback"); }
+        CHECK(up, "older agent connected");
+        std::wprintf(L"  older agent version: %s\n", cb.AgentVersion(L"loopback").c_str());
+        CHECK(!hyprv::pure::AgentAtLeast(cb.AgentVersion(L"loopback"), 1, 1), "it is an agent older than 1.1");
+        bool stayed = true;
+        for (int i = 0; i < 16; ++i) { Sleep(500); if (!cb.IsConnected(L"loopback")) stayed = false; }
+        CHECK(stayed && connects.load() == 1, "older agent stays connected (no reconnect loop)");
+        CHECK(cb.GuestOsInfo(L"loopback").empty(), "older agent: no OS info (the panel uses Hyper-V's data)");
+        TerminateProcess(opi.hProcess, 0);
+        WaitForSingleObject(opi.hProcess, 5000);
+        CloseHandle(opi.hProcess);
+        CloseHandle(opi.hThread);
+        cb.Stop();
+        std::printf("%s (%d failure(s))\n", g_fail ? "OLD AGENT TESTS FAILED" : "OLD AGENT TESTS OK", g_fail);
+        return g_fail ? 1 : 0;
+    }
+
     // ---------------- A. real agent vs raw host ----------------
     std::printf("A. guest agent (real exe) vs raw host\n");
     SOCKET l = ListenLoopbackRaw();

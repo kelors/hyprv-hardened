@@ -179,6 +179,16 @@ namespace hyprv::app::vm
         };
         DiskDeletionPlan PlanDiskDeletion(std::wstring const& guid);
 
+        // VMs (names) whose virtual disks are built on a disk of one of the
+        // given checkpoints (Snapshot::instanceId) of VM `guid`: deleting
+        // those checkpoints merges that disk and breaks them. Found from the
+        // disks' real parent chains, so it doesn't depend on names or notes
+        // (renamed VMs, edited notes and clones made by other tools are
+        // found too). False (and `error`) if the check couldn't be done.
+        bool VmsBuiltOnCheckpoints(std::wstring const& guid,
+                                   std::vector<std::wstring> const& snapshotInstanceIds,
+                                   std::vector<std::wstring>& names, std::wstring* error = nullptr);
+
         // ---- New VM creation (the welcome-page "New VM..." wizard) ---------
         // Everything the wizard collects. The orchestration is one new WMI
         // write (DefineSystem) plus a sequence of already-verified Add*/Set*

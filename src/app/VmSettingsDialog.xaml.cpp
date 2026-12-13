@@ -482,7 +482,18 @@ namespace winrt::hyprv_app::implementation
         // 1000); the UI shows 0..100 %, so divide by 1000 on load (and ×1000 on
         // save). Then refresh the derived "percent of total resources" read-outs.
         m_origProcessor = hyprv::app::vm::VMManager::Instance().GetProcessorConfig(m_vmGuid);
-        if (auto b = cpuCountBox())       b.Value(static_cast<double>(m_origProcessor.count));
+        // No fixed ceilings (Hyper-V's limits grow with each Windows release,
+        // and a box clamps a larger stored value, silently changing the VM on
+        // Save). Memory: Hyper-V itself validates. vCPUs: a VM can't have more
+        // than the host's logical processors, unless it already has (moved
+        // from a bigger host) - then its current count stays selectable.
+        if (auto b = cpuCountBox())
+        {
+            DWORD hostLp = ::GetActiveProcessorCount(ALL_PROCESSOR_GROUPS);
+            b.Maximum((std::max)(static_cast<double>(hostLp < 1 ? 1 : hostLp),
+                                 static_cast<double>(m_origProcessor.count)));
+            b.Value(static_cast<double>(m_origProcessor.count));
+        }
         if (auto b = cpuReservationBox()) b.Value(static_cast<double>(m_origProcessor.reservationPct) / 1000.0);
         if (auto b = cpuLimitBox())       b.Value(static_cast<double>(m_origProcessor.limitPct) / 1000.0);
         if (auto b = cpuWeightBox())      b.Value(static_cast<double>(m_origProcessor.weight));
@@ -508,17 +519,35 @@ namespace winrt::hyprv_app::implementation
         if (auto t = firmwareSectionTitle())
             t.Text(winrt::hstring{ m_isGen2 ? TR(L"Firmware") : L"BIOS" });
         m_origSecureBootEnabled = vm.secureBootEnabled.value_or(false);
-        // Resolve the stored template GUID to a combo index. Unrecognized
-        // (or absent) → fall back to index 0 (Microsoft Windows) for both
-        // the displayed value AND the diff baseline, so a no-touch Save
-        // never spuriously rewrites the template.
+        // Resolve the stored template GUID to a combo index. Absent → index 0
+        // (Microsoft Windows), Hyper-V's default. A template this app doesn't
+        // know (Microsoft can add new ones) gets its own extra item showing
+        // its id and is written back unchanged: it is never replaced by one of
+        // the known three behind the user's back.
+        m_otherSecureBootTemplateId.clear();
         {
             int resolved = SecureBootTemplateIndex(vm.secureBootTemplateId);
+            if (resolved < 0 && !NormalizeGuid(vm.secureBootTemplateId).empty())
+            {
+                m_otherSecureBootTemplateId = vm.secureBootTemplateId;
+                resolved = static_cast<int>(std::size(kSecureBootTemplates));
+            }
             m_origSecureBootTemplateIndex = (resolved >= 0) ? resolved : 0;
         }
         if (auto t = secureBootToggle()) t.IsOn(m_origSecureBootEnabled);
         if (auto c = secureBootTemplateCombo())
+        {
+            while (c.Items().Size() > static_cast<uint32_t>(std::size(kSecureBootTemplates)))
+                c.Items().RemoveAtEnd();
+            if (!m_otherSecureBootTemplateId.empty())
+            {
+                Microsoft::UI::Xaml::Controls::ComboBoxItem other;
+                other.Content(winrt::box_value(winrt::hstring{
+                    TR(L"Other template (kept as is): ") + m_otherSecureBootTemplateId }));
+                c.Items().Append(other);
+            }
             c.SelectedIndex(m_origSecureBootTemplateIndex);
+        }
 
         // Boot order. One ListViewItem per device, in order; Content =
         // friendly description, Tag = the opaque token written back at Save
@@ -2784,7 +2813,8 @@ namespace winrt::hyprv_app::implementation
             p.newSecureBoot = newSb;
             p.newSecureBootTemplateId =
                 (newTmpl >= 0 && newTmpl < static_cast<int>(std::size(kSecureBootTemplates)))
-                    ? kSecureBootTemplates[newTmpl] : std::wstring{};
+                    ? std::wstring{ kSecureBootTemplates[newTmpl] }
+                    : m_otherSecureBootTemplateId;   // the unknown template, unchanged
             p.fwChanged = m_isGen2 &&
                 (newSb   != m_origSecureBootEnabled ||
                  newTmpl != m_origSecureBootTemplateIndex);

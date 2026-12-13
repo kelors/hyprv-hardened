@@ -26,6 +26,26 @@ All notable changes of this fork compared with upstream
   the VM) the line falls back to Hyper-V's data as above. To update the agent in a VM, run
   the setup again from the HYPRV_TOOLS disc.
 
+### Made future-proof (nothing tied to today's versions)
+- **No fixed ceilings on VM sizes.** The New VM wizard and VM settings capped vCPUs at 240 and
+  memory at 256 GB (startup) / 1 TB (maximum), and NUMA values at today's limits. Hyper-V's
+  limits grow with each release, and a capped box also silently lowered a larger stored value
+  on Save. vCPUs now go up to the host's logical processors (Hyper-V's own rule; a VM that
+  already has more keeps its count) and memory and NUMA values are validated by Hyper-V.
+- **Unknown Secure Boot template kept.** A template the app doesn't know (Microsoft can add
+  new ones) was shown as "Microsoft Windows" and could be replaced by it when Secure Boot was
+  toggled; it now gets its own item and is written back unchanged.
+- **Linked clones found from the disks.** Deleting a checkpoint warned only about clones whose
+  notes still said "Linked clone of <source> / <checkpoint>" (so not after renaming the source
+  or editing the notes, nor for clones made by other tools). The disks' real parent chains are
+  now checked first; the notes remain a second source.
+- **RDP control:** the ActiveX host window class now comes from the linked ATL instead of the
+  hard-coded "AtlAxWin140", and if the versioned control "MsTscAx.MsTscAx.9" ever disappears
+  the version-independent "MsTscAx.MsTscAx" is used.
+- **Build:** the C++ toolset is the building Visual Studio's own (no list that a new Visual
+  Studio outgrows), rdphost uses the newest installed Windows SDK like the app, and CI finds
+  the Inno Setup compiler wherever it is installed.
+
 ### Compatibility
 - Guest tools channel: both sides now ignore message types they don't know, instead of
   dropping the connection. New message types are only sent to a peer that announced them, so
@@ -36,6 +56,8 @@ All notable changes of this fork compared with upstream
   and for the agent's system name.
 - Guest channel: the real agent sends its system name only when asked, and the bridge asks
   only agents 1.1+; unknown message types don't break the connection either way.
+- Compatibility: the guest agent shipped with the published release (the one already installed
+  in VMs) is run against this version's app: it must stay connected, with no reconnect loop.
 
 ## [v1.9.5-hardened] - 2026-12-13
 

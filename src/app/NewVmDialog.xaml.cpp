@@ -561,7 +561,25 @@ namespace winrt::hyprv_app::implementation
         {
             // Remove the folders this attempt created, if they stayed empty.
             for (auto it = createdDirs.rbegin(); it != createdDirs.rend(); ++it) RemoveDirectoryW(it->c_str());
-            ShowError(TR(L"Couldn't create the virtual machine. See the log for details."));
+            // Unelevated (account in "Hyper-V Administrators"), Windows refuses
+            // new folders inside some system folders, such as Hyper-V's own
+            // C:\ProgramData\Microsoft\Windows\Hyper-V: say so and what to do.
+            std::wstring msg = TR(L"Couldn't create the virtual machine. See the log for details.");
+            bool elevated = false;
+            HANDLE tok = nullptr;
+            if (OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &tok))
+            {
+                TOKEN_ELEVATION el{};
+                DWORD len = 0;
+                if (GetTokenInformation(tok, TokenElevation, &el, sizeof(el), &len)) elevated = el.TokenIsElevated != 0;
+                CloseHandle(tok);
+            }
+            if (!elevated && !cfg.vmStoragePath.empty())
+                msg += TR(L"\n\nHyprV Hardnd is running without administrator rights, and Windows lets only "
+                          L"administrators create folders in some places (such as Hyper-V's own folder under "
+                          L"C:\\ProgramData). Choose another location (for example C:\\Hyper-V\\VMs), or "
+                          L"leave the location empty to use Hyper-V's default.");
+            ShowError(msg);
             args.Cancel(true);
             deferral.Complete();
             co_return;

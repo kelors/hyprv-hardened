@@ -3,7 +3,20 @@
 All notable changes of this fork compared with upstream
 [jxy-s/hyprv](https://github.com/jxy-s/hyprv) (based on upstream commit `26ffce7`).
 
-## [v1.9.9-hardened] - 2026-12-13
+## [v1.9.9-hardened] - 2026-12-14
+
+### Fixed
+- **New VM without administrator rights.** Since 1.9.7 the app normally runs unelevated (account
+  in "Hyper-V Administrators"). Windows then refuses new folders inside Hyper-V's own folder
+  (C:\ProgramData\Microsoft\Windows\Hyper-V), so choosing it as a new VM's location failed
+  with only "Couldn't create the virtual machine". The message now says why and what to do
+  (another folder, or an empty location for Hyper-V's default, both of which work).
+
+### Tests
+- A real non-admin member of "Hyper-V Administrators" does what the app does itself: create VM
+  folders and VMs (Hyper-V's default folders and C:\Hyper-V\VMs), full and linked clones to
+  both, delete VMs with their disks. Everything works except a folder inside Hyper-V's own
+  folder, which is checked to stay the only exception.
 
 ### Changed
 - **README picture kept current.** The screenshot on the repository page was only replaced by

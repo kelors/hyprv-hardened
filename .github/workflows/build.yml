@@ -218,6 +218,43 @@ jobs:
           $ErrorActionPreference = 'Continue'
           & guest-build\guest_channel_test.exe (Resolve-Path guest-build\hyprv-guest-agent.exe).Path
           if ($LASTEXITCODE -ne 0) { throw "guest channel tests failed" }
+          # First-launch presentation: the window the agent setup shows when done.
+          try {
+            Add-Type -AssemblyName System.Drawing
+            Add-Type @"
+          using System; using System.Runtime.InteropServices;
+          public static class W32m {
+            [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; }
+            [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowW(string c, string t);
+            [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr h, int a, out RECT r, int s);
+            [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+            [DllImport("user32.dll")] public static extern IntPtr PostMessageW(IntPtr h, uint m, IntPtr w, IntPtr l);
+          }
+          "@
+            $ap = Start-Process (Resolve-Path guest-build\hyprv-guest-agent.exe).Path -ArgumentList '--install' -PassThru
+            $mb = [IntPtr]::Zero
+            for ($i = 0; $i -lt 60 -and $mb -eq [IntPtr]::Zero; $i++) { Start-Sleep -Milliseconds 500; $mb = [W32m]::FindWindowW('#32770', 'HyprV Guest Tools') }
+            if ($mb -eq [IntPtr]::Zero) { throw "setup window not found" }
+            [W32m]::SetForegroundWindow($mb) | Out-Null
+            Start-Sleep -Seconds 1
+            $mr = New-Object W32m+RECT
+            [W32m]::DwmGetWindowAttribute($mb, 9, [ref]$mr, 16) | Out-Null
+            $mw = $mr.R - $mr.L; $mh = $mr.B - $mr.T
+            $mbmp = New-Object System.Drawing.Bitmap $mw, $mh
+            $mg = [System.Drawing.Graphics]::FromImage($mbmp)
+            $mg.CopyFromScreen($mr.L, $mr.T, 0, 0, (New-Object System.Drawing.Size $mw, $mh))
+            New-Item -ItemType Directory -Force screenshots | Out-Null
+            $mbmp.Save("screenshots\onb-agent-done.png", [System.Drawing.Imaging.ImageFormat]::Png)
+            $mg.Dispose(); $mbmp.Dispose()
+            $b64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes("screenshots\onb-agent-done.png"))
+            Write-Host "PNGBEGIN onb-agent-done"
+            for ($i = 0; $i -lt $b64.Length; $i += 4000) { Write-Host ("PNG " + $b64.Substring($i, [Math]::Min(4000, $b64.Length - $i))) }
+            Write-Host "PNGEND onb-agent-done"
+            [W32m]::PostMessageW($mb, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null   # WM_CLOSE
+            $ap.WaitForExit(10000) | Out-Null
+            Start-Process (Resolve-Path guest-build\hyprv-guest-agent.exe).Path -ArgumentList '--uninstall', '--quiet' -Wait
+            Get-Process hyprv-guest-agent -ErrorAction SilentlyContinue | Stop-Process -Force
+          } catch { Write-Host "ONB agent window not captured: $_" }
           # Compatibility: the agent shipped with the published release (already
           # installed in users' VMs) against this version's bridge.
           # Two agents: the latest release's, and v1.9.5's (the last agent 1.0,
@@ -635,12 +672,41 @@ jobs:
               if ($right) { [W32b]::mouse_event(0x0008, 0, 0, 0, 0); [W32b]::mouse_event(0x0010, 0, 0, 0, 0) }
               else { [W32b]::mouse_event(0x0002, 0, 0, 0, 0); [W32b]::mouse_event(0x0004, 0, 0, 0, 0) }
             }
+            # First-launch presentation: window captures and where things are
+            # (relative to the window), for its animations. "ONBRECT name x y w h".
+            function OnbCap($name) {
+              $cr = New-Object W32b+RECT
+              [W32b]::DwmGetWindowAttribute($h, 9, [ref]$cr, 16) | Out-Null
+              $cw = $cr.R - $cr.L; $ch = $cr.B - $cr.T
+              $cb = New-Object System.Drawing.Bitmap $cw, $ch
+              $cg = [System.Drawing.Graphics]::FromImage($cb)
+              $cg.CopyFromScreen($cr.L, $cr.T, 0, 0, (New-Object System.Drawing.Size $cw, $ch))
+              $cb.Save("screenshots\onb-$name.png", [System.Drawing.Imaging.ImageFormat]::Png)
+              $cg.Dispose(); $cb.Dispose()
+              $b64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes("screenshots\onb-$name.png"))
+              Write-Host "PNGBEGIN onb-$name"
+              for ($i = 0; $i -lt $b64.Length; $i += 4000) { Write-Host ("PNG " + $b64.Substring($i, [Math]::Min(4000, $b64.Length - $i))) }
+              Write-Host "PNGEND onb-$name"
+            }
+            function OnbRect($name, $el) {
+              if (-not $el) { return }
+              $cr = New-Object W32b+RECT
+              [W32b]::DwmGetWindowAttribute($h, 9, [ref]$cr, 16) | Out-Null
+              $rc = $el.Current.BoundingRectangle
+              Write-Host ("ONBRECT {0} {1} {2} {3} {4}" -f $name, [int]($rc.X - $cr.L), [int]($rc.Y - $cr.T), [int]$rc.Width, [int]$rc.Height)
+            }
             try {
               if ($hits.Count -gt 0) {
+                [W32b]::SetCursorPos(5, 5) | Out-Null
+                Start-Sleep -Milliseconds 500
+                OnbCap 'clone-0'; OnbRect 'clone-railitem' $hits[0]
                 ClickAt $hits[0] $true                     # rail item -> context menu
                 Start-Sleep -Seconds 2
                 $mi = FindByName ("Clone" + [char]0x2026)
                 if (-not $mi) { throw "Clone menu item not found" }
+                [W32b]::SetCursorPos(5, 5) | Out-Null
+                Start-Sleep -Milliseconds 500
+                OnbCap 'clone-1'; OnbRect 'clone-menuitem' $mi
                 $mi.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
                 Start-Sleep -Seconds 3
                 [W32b]::SetCursorPos(5, 5) | Out-Null
@@ -658,12 +724,15 @@ jobs:
                   (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button)))
                 $btn = $root.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $btnCond)
                 if (-not $btn) { throw "Clone button not found" }
+                OnbCap 'clone-2'; OnbRect 'clone-button' $btn
                 $btn.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
                 $deadline = (Get-Date).AddMinutes(4)
                 while (-not (Get-VM -Name "Windows 11 (example) - Clone" -ErrorAction SilentlyContinue) -and (Get-Date) -lt $deadline) { Start-Sleep -Seconds 3 }
                 $cv = Get-VM -Name "Windows 11 (example) - Clone" -ErrorAction SilentlyContinue
                 if (-not $cv) { throw "the clone did not appear" }
                 Start-Sleep -Seconds 10
+                [W32b]::SetCursorPos(5, 5) | Out-Null
+                OnbCap 'clone-3'
                 Write-Host "APP CLONE OK: $($cv.Name) id=$($cv.Id) state=$($cv.State) disks=$((Get-VMHardDiskDrive -VM $cv).Path -join ';')"
               }
             } catch { Write-Host "APP CLONE FAILED: $_"; Get-Content "$env:LOCALAPPDATA\hyprv\hyprv.log" -Tail 30 -ErrorAction SilentlyContinue }
@@ -787,6 +856,9 @@ jobs:
                 $before = (AppWindows).Count
                 $vmTab2 = @($root.FindAll([System.Windows.Automation.TreeScope]::Descendants, $tiCond)) | Where-Object { $_.Current.Name -like '*Windows 11 (example)*' } | Select-Object -First 1
                 if (-not $vmTab2) { throw "VM tab not found for the drag" }
+                [W32b]::SetCursorPos(5, 5) | Out-Null
+                Start-Sleep -Seconds 1
+                OnbCap 'tabs-0'; OnbRect 'tabs-vmtab' $vmTab2
                 $rc = $vmTab2.Current.BoundingRectangle
                 $x = [int]($rc.X + $rc.Width / 2); $y = [int]($rc.Y + $rc.Height / 2)
                 Write-Host "DRAG from ($x,$y), windows before: $before"

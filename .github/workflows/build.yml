@@ -444,6 +444,32 @@ jobs:
           if ($p.HasExited) { throw "HyprV Hardnd.exe exited early with code $($p.ExitCode)" }
           Write-Host "HyprV Hardnd.exe still running after 15 s - OK"
           try { WindowShot $p "first-launch" } catch { Write-Host "window screenshot failed: $_" }
+          # First-launch presentation: is its animation playing? Same window captured 3 times,
+          # 0.7 s apart; the GIF sits in the middle of the window. Information only (the
+          # animation starts paused when Windows' animation effects are off).
+          try {
+            Add-Type @"
+          using System; using System.Runtime.InteropServices;
+          public static class W32o { [DllImport("user32.dll")] public static extern bool SystemParametersInfo(uint a, uint p, out bool v, uint f); }
+          "@
+            $anim = $false; [W32o]::SystemParametersInfo(0x1042, 0, [ref]$anim, 0) | Out-Null   # SPI_GETCLIENTAREAANIMATION
+            $p.Refresh(); $r = New-Object W32+RECT
+            [W32]::DwmGetWindowAttribute($p.MainWindowHandle, 9, [ref]$r, 16) | Out-Null
+            $w = [int](($r.R - $r.L) * 0.4); $hh = [int](($r.B - $r.T) * 0.4)
+            $x = $r.L + [int](($r.R - $r.L) * 0.3); $y = $r.T + [int](($r.B - $r.T) * 0.25)
+            $hashes = @()
+            for ($k = 0; $k -lt 3; $k++) {
+              $bmp = New-Object System.Drawing.Bitmap $w, $hh
+              $g = [System.Drawing.Graphics]::FromImage($bmp)
+              $g.CopyFromScreen($x, $y, 0, 0, (New-Object System.Drawing.Size $w, $hh))
+              $ms = New-Object IO.MemoryStream; $bmp.Save($ms, [System.Drawing.Imaging.ImageFormat]::Bmp)
+              $hashes += [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($ms.ToArray()))
+              $g.Dispose(); $bmp.Dispose(); $ms.Dispose()
+              Start-Sleep -Milliseconds 700
+            }
+            $distinct = ($hashes | Select-Object -Unique).Count
+            Write-Host "ONB animation: $distinct different picture(s) out of 3 (Windows animation effects on: $anim)"
+          } catch { Write-Host "ONB animation check failed: $_" }
           try { Shot "english" } catch { Write-Host "screenshot failed: $_" }
           Stop-Process -Id $p.Id -Force
           Start-Sleep -Seconds 2

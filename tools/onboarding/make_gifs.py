@@ -148,7 +148,7 @@ def with_shadow(canvas, win, pos):
 def tabs():
     """Tabs: grab a VM's tab, drag it out of the tab bar, release: it opens in its own window."""
     main = load('app-tabs-0.png')
-    home = load('app-clone-0.png')          # same window with the host tab only
+    home = load('app-tabs-home.png')        # same window, host tab only, same VMs
     r = rects()['tabs-vmtab']               # x, y, w, h of the VM tab in app-tabs-0.png
     tx, ty, tw, th = r
     # The torn-off window: the VM tab alone in its strip.

@@ -488,7 +488,7 @@ jobs:
           New-Item -ItemType Directory -Force $dir | Out-Null
           Remove-Item "$dir\settings.json*" -Force -ErrorAction SilentlyContinue
           foreach ($case in @(@{ w = 120; lang = 'fr' }, @{ w = 260; lang = 'fr' }, @{ w = 120; lang = 'en' })) {
-            @{ general = @{ language = $case.lang; checkForUpdates = $false }
+            @{ general = @{ language = $case.lang; checkForUpdates = $false; onboardingShown = $true }
                window = @{ x = 40; y = 40; width = 1000; height = 600; railWidth = $case.w; railVisible = $true; flyoutVisible = $false } } |
               ConvertTo-Json -Depth 4 | Set-Content "$dir\settings.json" -Encoding utf8
             $p = Start-Process "dist\HyprV Hardnd\HyprV Hardnd.exe" -PassThru
@@ -618,7 +618,7 @@ jobs:
           $dir = "$env:LOCALAPPDATA\hyprv"
           New-Item -ItemType Directory -Force $dir | Out-Null
           Remove-Item "$dir\settings.json*" -Force -ErrorAction SilentlyContinue
-          '{ "general": { "language": "en", "checkForUpdates": false }, "diagnostics": { "loggingEnabled": true }, "appearance": { "theme": "dark" }, "window": { "railVisible": true, "flyoutVisible": true } }' | Set-Content "$dir\settings.json" -Encoding utf8
+          '{ "general": { "language": "en", "checkForUpdates": false, "onboardingShown": true }, "diagnostics": { "loggingEnabled": true }, "appearance": { "theme": "dark" }, "window": { "railVisible": true, "flyoutVisible": true } }' | Set-Content "$dir\settings.json" -Encoding utf8
           try {
             $p = Start-Process -FilePath "dist\HyprV Hardnd\HyprV Hardnd.exe" -PassThru
             Start-Sleep -Seconds 15
@@ -842,6 +842,9 @@ jobs:
               # One click on a VM in the left panel opens its tab (it took a double click before 1.9.0).
               $railHits = $win.FindAll([System.Windows.Automation.TreeScope]::Descendants, $nameCond)
               $railItem = $railHits | Select-Object -First 1   # the left panel comes first (as in the clone test)
+              [W32b]::SetCursorPos(5, 5) | Out-Null
+              Start-Sleep -Seconds 1
+              OnbCap 'tabs-home'                                 # same VMs as tabs-0, host tab only
               ClickAt $railItem $false
               Start-Sleep -Seconds 4
               $after = @($root.FindAll([System.Windows.Automation.TreeScope]::Descendants, $tiCond) | ForEach-Object { $_.Current.Name })

@@ -62,6 +62,12 @@ namespace winrt::hyprv_app::implementation
         // WHOLE window accept a dragged tab so the cursor reads "move" (not "no-
         // drop"); a drop on the title bar moves into this window, a drop on the
         // body tears out a new window.
+        // First-launch presentation (HyprV Hardnd).
+        void OnOnboardingSkip(Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
+        void OnOnboardingBack(Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
+        void OnOnboardingNext(Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
+        void OnOnboardingSizeChanged(Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::SizeChangedEventArgs const&);
+        void OnOnboardingImageTapped(Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::Input::TappedRoutedEventArgs const&);
         void OnWindowDragOver(Windows::Foundation::IInspectable const&,
             Microsoft::UI::Xaml::DragEventArgs const&);
         void OnWindowDrop(Windows::Foundation::IInspectable const&,
@@ -204,6 +210,10 @@ namespace winrt::hyprv_app::implementation
                                       hstring const& address);
 
     private:
+        void ShowOnboarding();
+        void ShowOnboardingSlide(int index);
+        void CloseOnboarding();
+        int m_onbIndex = 0;
         void OnActivated(Microsoft::UI::Xaml::WindowActivatedEventArgs const&);
         // Three-step setup, called in order from OnActivated. Order matters:
         // restoring geometry must happen between resolving the HWND and

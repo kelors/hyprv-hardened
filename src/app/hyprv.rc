@@ -12,6 +12,12 @@
 // stdin by vm/CloneVm.cpp. Embedded so no editable script sits next to the exe.
 201 10 "..\\resources\\clone-vm.ps1"
 
+// HyprV Hardnd: first-launch presentation animations (RT_RCDATA), made from real
+// screenshots by tools/onboarding/make_gifs.py; read by MainWindow (kOnbSlides).
+301 10 "..\\resources\\onboarding\\tabs.gif"
+302 10 "..\\resources\\onboarding\\clone.gif"
+303 10 "..\\resources\\onboarding\\guest-tools.gif"
+
 // Version resource — populates Explorer ▸ Properties ▸ Details (File description,
 // version, Product name, Copyright). No header include (this rc.exe lacks the legacy
 // SDK headers on its include path), so the fixed-info fields are numeric literals:

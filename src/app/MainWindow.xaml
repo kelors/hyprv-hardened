@@ -1032,5 +1032,64 @@
                 </ScrollViewer>
             </Border>
         </Grid>
+
+        <!--
+            HyprV Hardnd: first-launch presentation, over the whole window.
+            Layer 1 (this Grid): in-app acrylic veil, the app blurred behind it.
+            Layer 2 (onbPanel): 80% of the window (sized in code), its surface
+            ~80% opaque. A VM session is a separate native window that XAML
+            can't cover, so the home tab is selected while this is open.
+        -->
+        <Grid x:Name="onboardingOverlay"
+              Grid.RowSpan="2"
+              Visibility="Collapsed"
+              Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}"
+              SizeChanged="OnOnboardingSizeChanged">
+            <Grid x:Name="onbPanel"
+                  HorizontalAlignment="Center"
+                  VerticalAlignment="Center"
+                  CornerRadius="8"
+                  BorderThickness="1"
+                  BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
+                <Border Background="{ThemeResource SolidBackgroundFillColorBaseBrush}"
+                        Opacity="0.8"
+                        CornerRadius="8" />
+                <Grid Padding="32,24,32,24" RowSpacing="12">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <TextBlock x:Name="onbTitle"
+                               Style="{StaticResource SubtitleTextBlockStyle}"
+                               TextWrapping="Wrap" />
+                    <Image x:Name="onbImage"
+                           Grid.Row="1"
+                           Stretch="Uniform"
+                           Tapped="OnOnboardingImageTapped" />
+                    <TextBlock x:Name="onbText"
+                               Grid.Row="2"
+                               Style="{StaticResource BodyTextBlockStyle}"
+                               TextWrapping="Wrap" />
+                    <Grid Grid.Row="3" ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="onbStep"
+                                   VerticalAlignment="Center"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <Button x:Name="onbSkip" Grid.Column="1" Click="OnOnboardingSkip" />
+                        <Button x:Name="onbBack" Grid.Column="2" Click="OnOnboardingBack" />
+                        <Button x:Name="onbNext" Grid.Column="3"
+                                Style="{StaticResource AccentButtonStyle}"
+                                Click="OnOnboardingNext" />
+                    </Grid>
+                </Grid>
+            </Grid>
+        </Grid>
     </Grid>
 </Window>

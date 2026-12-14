@@ -5,6 +5,15 @@ All notable changes of this fork compared with upstream
 
 ## [v1.9.9-hardened] - 2026-12-14
 
+### Added
+- **First-launch presentation.** On the first start (and once after updating to this version),
+  three short animated slides show what HyprV Hardnd adds: VMs in tabs and tearing a tab out
+  into its own window, cloning a VM, and copy and paste with Windows VMs through the guest
+  tools. Over the app, which stays visible blurred behind (in-app acrylic); 80% of the window;
+  Skip / Back / Next. The animations are built from real screenshots
+  (tools/onboarding/make_gifs.py) and embedded in the exe; with Windows' animation effects
+  turned off they start paused (tap to play).
+
 ### Fixed
 - **New VM without administrator rights.** Since 1.9.7 the app normally runs unelevated (account
   in "Hyper-V Administrators"). Windows then refuses new folders inside Hyper-V's own folder
@@ -19,6 +28,7 @@ All notable changes of this fork compared with upstream
   folder, which is checked to stay the only exception.
 
 ### Changed
+- French: "outils invités" (plural) in the guest tools menu items and option.
 - **README picture kept current.** The screenshot on the repository page was only replaced by
   hand, so it lagged behind the app. Each release now commits the screenshot taken of the
   released build (docs/screenshots/main-window.png), only when it changed. It now shows 1.9.8.

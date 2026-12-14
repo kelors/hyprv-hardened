@@ -211,6 +211,22 @@ namespace hyprv::app::settings
         MarkDirty();
     }
 
+    bool Settings::OnboardingShown() const
+    {
+        std::lock_guard<std::mutex> lk(m_lock);
+        return m_general.onboardingShown;
+    }
+
+    void Settings::SetOnboardingShown(bool shown)
+    {
+        {
+            std::lock_guard<std::mutex> lk(m_lock);
+            if (m_general.onboardingShown == shown) return;
+            m_general.onboardingShown = shown;
+        }
+        MarkDirty();
+    }
+
     int Settings::Language() const
     {
         std::lock_guard<std::mutex> lk(m_lock);
@@ -1001,6 +1017,8 @@ namespace hyprv::app::settings
                     gen.GetNamedBoolean(L"checkForUpdates", m_general.checkForUpdates);
             if (gen.HasKey(L"newVmLocation"))
                 m_general.newVmLocation = std::wstring{ gen.GetNamedString(L"newVmLocation", L"") };
+            if (gen.HasKey(L"onboardingShown"))
+                m_general.onboardingShown = gen.GetNamedBoolean(L"onboardingShown", false);
             if (gen.HasKey(L"language"))
             {
                 std::wstring lg{ gen.GetNamedString(L"language", L"auto") };
@@ -1296,6 +1314,8 @@ namespace hyprv::app::settings
         out += m_general.checkForUpdates ? L"true" : L"false";
         out += L",\n    \"skippedUpdateTag\": " + esc(m_general.skippedUpdateTag);
         out += L",\n    \"newVmLocation\": " + esc(m_general.newVmLocation);
+        out += L",\n    \"onboardingShown\": ";
+        out += m_general.onboardingShown ? L"true" : L"false";
         out += L",\n    \"language\": " + esc(m_general.language == 1 ? L"en"
                                        : m_general.language == 2 ? L"fr" : L"auto");
         out += L",\n    \"closeAction\": " + esc(m_general.closeAction == 1 ? L"quit"

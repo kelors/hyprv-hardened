@@ -65,6 +65,8 @@ namespace hyprv::app::settings
         int language = 0;
         // Last "Store in" folder chosen in the New VM dialog (empty = Hyper-V defaults).
         std::wstring newVmLocation;
+        // First-launch presentation already shown (set when it opens).
+        bool onboardingShown = false;
     };
 
     // VM debugger launch — a niche feature (gated by `enabled`, off by
@@ -271,6 +273,8 @@ namespace hyprv::app::settings
         int  Language() const;
         std::wstring NewVmLocation() const;
         void SetNewVmLocation(std::wstring const& path);
+        bool OnboardingShown() const;
+        void SetOnboardingShown(bool shown);
         void SetLanguage(int lang);
         void SetCloseAction(int action);
         void SetSkippedUpdateTag(std::wstring const& tag);

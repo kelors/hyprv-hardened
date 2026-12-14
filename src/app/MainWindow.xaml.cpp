@@ -25,6 +25,9 @@
 #include <commctrl.h>                   // SetWindowSubclass
 #include <shellapi.h>                   // Shell_NotifyIconW (notification-area icon)
 #include <limits>
+#include <winrt/Microsoft.UI.Xaml.Media.Imaging.h>
+#include <winrt/Windows.Storage.Streams.h>
+#include <winrt/Windows.UI.ViewManagement.h>
 #include <mutex>
 #include <vector>
 
@@ -744,6 +747,13 @@ namespace winrt::hyprv_app::implementation
                 });
                 m_updateTimer.Start();
             }
+            // HyprV Hardnd: first-launch presentation, once (after layout).
+            if (!hyprv::app::settings::Settings::Instance().OnboardingShown() && m_uiQueue)
+            {
+                m_uiQueue.TryEnqueue(Microsoft::UI::Dispatching::DispatcherQueuePriority::Low, [weakSelf]() {
+                    if (auto self = weakSelf.get()) self->ShowOnboarding();
+                });
+            }
         }
         else if (m_pendingAdoptItem)
         {
@@ -754,6 +764,122 @@ namespace winrt::hyprv_app::implementation
             }
             m_pendingAdoptItem = nullptr;
         }
+    }
+
+    // ---- First-launch presentation (HyprV Hardnd) ---------------------------
+    // Three slides, each an animated GIF embedded in the exe (RT_RCDATA 301-303,
+    // made from real screenshots by tools/onboarding/make_gifs.py) with a
+    // title and a sentence. Shown once: marked as shown when it opens.
+    namespace
+    {
+        struct OnbSlide { int gif; const wchar_t* title; const wchar_t* text; };
+        const OnbSlide kOnbSlides[] = {
+            { 301, L"Your VMs in tabs",
+              L"Each virtual machine opens in its own tab, with a real Remote Desktop session. "
+              L"Drag a tab out of the tab bar to open it in its own window." },
+            { 302, L"Clone a virtual machine",
+              L"Right-click a VM, then Clone\x2026. A full clone is an independent copy; a linked clone "
+              L"shares the source's disks, so it is created in seconds and uses little space." },
+            { 303, L"Copy and paste with Windows VMs",
+              L"New VMs get the HYPRV_TOOLS disc (or right-click a VM, then Insert the guest tools disc). "
+              L"In the Windows VM, open the disc and run HyprV-Guest-Tools-Setup: text copied on your PC "
+              L"can then be pasted in the VM, and back." },
+        };
+
+        winrt::fire_and_forget LoadOnboardingGif(winrt::weak_ref<MainWindow> weak, int resId)
+        {
+            using namespace winrt::Windows::Storage::Streams;
+            HMODULE mod = GetModuleHandleW(nullptr);
+            HRSRC res = FindResourceW(mod, MAKEINTRESOURCEW(resId), MAKEINTRESOURCEW(10) /* RT_RCDATA */);
+            HGLOBAL h = res ? LoadResource(mod, res) : nullptr;
+            const uint8_t* data = h ? static_cast<const uint8_t*>(LockResource(h)) : nullptr;
+            const DWORD size = res ? SizeofResource(mod, res) : 0;
+            if (!data || !size) { HyprvAppLog(L"[onb] GIF %d missing", resId); co_return; }
+            InMemoryRandomAccessStream stream;
+            DataWriter writer(stream);
+            writer.WriteBytes(winrt::array_view<const uint8_t>(data, data + size));
+            co_await writer.StoreAsync();
+            writer.DetachStream();
+            stream.Seek(0);
+            auto self = weak.get();
+            if (!self) co_return;
+            Microsoft::UI::Xaml::Media::Imaging::BitmapImage bmp;
+            // Windows' "Animation effects" off: start paused (tap to play).
+            bool animate = true;
+            try { animate = winrt::Windows::UI::ViewManagement::UISettings().AnimationsEnabled(); } catch (...) {}
+            bmp.AutoPlay(animate);
+            bmp.ImageOpened([resId](auto const& sender, auto const&) {
+                if (auto b = sender.template try_as<Microsoft::UI::Xaml::Media::Imaging::BitmapImage>())
+                    HyprvAppLog(L"[onb] GIF %d opened, animated=%d", resId, b.IsAnimatedBitmap() ? 1 : 0);
+            });
+            co_await bmp.SetSourceAsync(stream);
+            if (auto img = self->onbImage()) img.Source(bmp);
+        }
+    }
+
+    void MainWindow::ShowOnboarding()
+    {
+        auto ov = onboardingOverlay();
+        if (!ov || !m_isPrimary) return;
+        hyprv::app::settings::Settings::Instance().SetOnboardingShown(true);
+        // A VM session is a native window above all XAML: show the home tab.
+        if (auto tv = tabView(); tv && tv.TabItems().Size() > 0) tv.SelectedIndex(0);
+        if (auto b = onbSkip()) b.Content(winrt::box_value(TR(L"Skip")));
+        if (auto b = onbBack()) b.Content(winrt::box_value(TR(L"Back")));
+        ov.Visibility(Visibility::Visible);
+        HyprvAppLog(L"[onb] shown");
+        ShowOnboardingSlide(0);
+    }
+
+    void MainWindow::ShowOnboardingSlide(int index)
+    {
+        const int count = static_cast<int>(std::size(kOnbSlides));
+        if (index < 0 || index >= count) return;
+        m_onbIndex = index;
+        auto const& sl = kOnbSlides[index];
+        if (auto t = onbTitle()) t.Text(TR(sl.title));
+        if (auto t = onbText()) t.Text(TR(sl.text));
+        if (auto t = onbStep()) t.Text(winrt::hstring{ std::to_wstring(index + 1) + L" / " + std::to_wstring(count) });
+        if (auto b = onbBack()) b.Visibility(index > 0 ? Visibility::Visible : Visibility::Collapsed);
+        if (auto b = onbNext()) b.Content(winrt::box_value(index + 1 < count ? TR(L"Next") : TR(L"Get started")));
+        if (auto img = onbImage()) img.Source(nullptr);
+        LoadOnboardingGif(get_weak(), sl.gif);
+        if (auto b = onbNext()) b.Focus(FocusState::Programmatic);
+    }
+
+    void MainWindow::CloseOnboarding()
+    {
+        if (auto img = onbImage()) img.Source(nullptr);   // stops the animation
+        if (auto ov = onboardingOverlay()) ov.Visibility(Visibility::Collapsed);
+        HyprvAppLog(L"[onb] closed at slide %d", m_onbIndex + 1);
+    }
+
+    void MainWindow::OnOnboardingSkip(IInspectable const&, RoutedEventArgs const&) { CloseOnboarding(); }
+    void MainWindow::OnOnboardingBack(IInspectable const&, RoutedEventArgs const&) { ShowOnboardingSlide(m_onbIndex - 1); }
+    void MainWindow::OnOnboardingNext(IInspectable const&, RoutedEventArgs const&)
+    {
+        if (m_onbIndex + 1 < static_cast<int>(std::size(kOnbSlides))) ShowOnboardingSlide(m_onbIndex + 1);
+        else CloseOnboarding();
+    }
+
+    void MainWindow::OnOnboardingSizeChanged(IInspectable const&, SizeChangedEventArgs const& e)
+    {
+        // The presentation takes 80% of the window.
+        if (auto p = onbPanel())
+        {
+            p.Width(e.NewSize().Width * 0.8);
+            p.Height(e.NewSize().Height * 0.8);
+        }
+    }
+
+    void MainWindow::OnOnboardingImageTapped(IInspectable const&, Microsoft::UI::Xaml::Input::TappedRoutedEventArgs const&)
+    {
+        // Play / pause (the only way to start it when Windows animations are off).
+        if (auto img = onbImage())
+            if (auto bmp = img.Source().try_as<Microsoft::UI::Xaml::Media::Imaging::BitmapImage>(); bmp && bmp.IsAnimatedBitmap())
+            {
+                if (bmp.IsPlaying()) bmp.Stop(); else bmp.Play();
+            }
     }
 
     void MainWindow::ResolveWindowHwnd()

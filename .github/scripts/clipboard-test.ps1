@@ -105,7 +105,7 @@ $dir = "$env:LOCALAPPDATA\hyprv"
 New-Item -ItemType Directory -Force $dir | Out-Null
 Remove-Item "$dir\settings.json*", "$dir\hyprv.log" -Force -ErrorAction SilentlyContinue
 $settings = @{
-    general     = @{ language = 'en'; checkForUpdates = $false }
+    general     = @{ language = 'en'; checkForUpdates = $false; onboardingShown = $true }
     diagnostics = @{ loggingEnabled = $true }
     remoteHosts = @(@{ name = 'clip-test'; address = $server; username = $user; port = 3389;
                        rdp = @{ redirectClipboard = $true; audioMode = 'mute' } })

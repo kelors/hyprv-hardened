@@ -289,12 +289,12 @@ jobs:
                               @{ n = 'this build'; exe = (Resolve-Path guest-build\hyprv-guest-agent.exe).Path; must = $true })) {
             Remove-Item $setupLog -ErrorAction SilentlyContinue
             # Not -Wait: it also waits for the agent the setup starts, which keeps running.
-            $p0 = Start-Process $oldSetup -ArgumentList '--install', '--quiet' -PassThru
+            $p0 = Start-Process $oldSetup -ArgumentList '--install', '--quiet' -PassThru; $null = $p0.Handle   # keeps ExitCode readable
             if (-not $p0.WaitForExit(60000)) { throw "agent 1.0 setup did not finish" }
             Start-Sleep -Seconds 2
             $running = @(Get-Process hyprv-guest-agent -ErrorAction SilentlyContinue).Count
             Write-Host "AGENT UPGRADE [$($case.n)]: agent 1.0 installed (exit $($p0.ExitCode)), running agents: $running, version '$((Get-ItemProperty $uk -ErrorAction SilentlyContinue).DisplayVersion)'"
-            $p1 = Start-Process $case.exe -ArgumentList '--install', '--quiet' -PassThru
+            $p1 = Start-Process $case.exe -ArgumentList '--install', '--quiet' -PassThru; $null = $p1.Handle
             if (-not $p1.WaitForExit(90000)) { Stop-Process -Id $p1.Id -Force; throw "setup ($($case.n)) did not finish" }
             Start-Sleep -Seconds 2
             $ver = (Get-ItemProperty $uk -ErrorAction SilentlyContinue).DisplayVersion

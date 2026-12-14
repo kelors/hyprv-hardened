@@ -145,9 +145,30 @@ def with_shadow(canvas, win, pos):
     canvas.alpha_composite(win, pos)
     ImageDraw.Draw(canvas).rectangle((pos[0] - 1, pos[1] - 1, pos[0] + win.width, pos[1] + win.height), outline=(80, 86, 100, 255))
 
+# Remote Desktop area of the VM tab in app-tabs-0.png (left, top, right, bottom). The CI test VM
+# has no OS (firmware boot screen); a real Windows desktop (vm-desktop.png) is shown there
+# instead, letterboxed on the app's background like HyprV does for a fixed-size session.
+SESSION = (197, 40, 1115, 808)
+
+
+def with_desktop(win):
+    p = os.path.join(SRC, 'vm-desktop.png')
+    if not os.path.exists(p):
+        return win
+    out = win.copy()
+    x0, y0, x1, y1 = SESSION
+    w, h = x1 - x0, y1 - y0
+    ImageDraw.Draw(out).rectangle((x0, y0, x1 - 1, y1 - 1), fill=out.getpixel((x0 - 6, y0 + 10)))
+    dsk = Image.open(p).convert('RGBA')
+    k = min(w / dsk.width, h / dsk.height)
+    dsk = dsk.resize((round(dsk.width * k), round(dsk.height * k)), Image.LANCZOS)
+    out.alpha_composite(dsk, (x0 + (w - dsk.width) // 2, y0 + (h - dsk.height) // 2))
+    return out
+
+
 def tabs():
     """Tabs: grab a VM's tab, drag it out of the tab bar, release: it opens in its own window."""
-    main = load('app-tabs-0.png')
+    main = with_desktop(load('app-tabs-0.png'))
     home = load('app-tabs-home.png')        # same window, host tab only, same VMs
     r = rects()['tabs-vmtab']               # x, y, w, h of the VM tab in app-tabs-0.png
     tx, ty, tw, th = r

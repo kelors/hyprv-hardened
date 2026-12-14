@@ -21,6 +21,7 @@
 #include <wbemidl.h>
 #include <tlhelp32.h>
 #include <algorithm>
+#include <cwchar>
 #include <atomic>
 #include <cstdarg>
 #include <iterator>
@@ -41,7 +42,7 @@ using namespace hyprv::guest;
 
 namespace
 {
-    constexpr wchar_t kAgentVersion[] = L"1.1";   // 1.1: HostInfo / OsInfo (see GuestChannel.h)
+    constexpr wchar_t kAgentVersion[] = L"1.2";   // 1.1: HostInfo / OsInfo (see GuestChannel.h); 1.2: setup replaces a running agent, clear errors
     constexpr wchar_t kProductName[] = L"HyprV Guest Tools";
     constexpr wchar_t kExeName[] = L"hyprv-guest-agent.exe";
     constexpr wchar_t kRunValue[] = L"HyprV Guest Agent";
@@ -366,6 +367,8 @@ namespace
         return r;
     }
 
+    DWORD g_startError = 0;   // why RunElevated could not start the elevated copy
+
     // Re-run this exe elevated with `args` and wait. Returns its exit code (or -1).
     int RunElevated(std::wstring const& args)
     {
@@ -376,7 +379,12 @@ namespace
         sei.lpFile = self.c_str();
         sei.lpParameters = args.c_str();
         sei.nShow = SW_HIDE;
-        if (!ShellExecuteExW(&sei) || !sei.hProcess) return -1;
+        if (!ShellExecuteExW(&sei) || !sei.hProcess)
+        {
+            g_startError = GetLastError();
+            if (g_startError == 0) g_startError = ERROR_CANCELLED;
+            return -1;
+        }
         WaitForSingleObject(sei.hProcess, INFINITE);
         DWORD code = 1;
         GetExitCodeProcess(sei.hProcess, &code);
@@ -409,18 +417,107 @@ namespace
                        static_cast<DWORD>((v.size() + 1) * sizeof(wchar_t)));
     }
 
+    // Why an install step failed, for the message shown to the user.
+    std::wstring SystemMessage(DWORD err)
+    {
+        wchar_t* buf = nullptr;
+        std::wstring m;
+        if (FormatMessageW(FORMAT_MESSAGE_ALLOCATE_BUFFER | FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS,
+                           nullptr, err, 0, reinterpret_cast<wchar_t*>(&buf), 0, nullptr) && buf)
+        {
+            m = buf;
+            while (!m.empty() && (m.back() == L'\r' || m.back() == L'\n' || m.back() == L' ')) m.pop_back();
+        }
+        if (buf) LocalFree(buf);
+        wchar_t code[32];
+        swprintf_s(code, L" (error %lu)", err);
+        return m + code;
+    }
+
+    std::wstring g_installError;   // set by InstallElevated when it fails
+
+    int InstallFail(int code, std::wstring const& step, DWORD err)
+    {
+        g_installError = step + L"\n" + SystemMessage(err);
+        // Also kept in %TEMP%\HyprV-Guest-Tools-Setup.log (silent installs show nothing).
+        wchar_t tmp[MAX_PATH + 1]{};
+        if (GetTempPathW(MAX_PATH, tmp))
+        {
+            HANDLE f = CreateFileW((std::wstring(tmp) + L"HyprV-Guest-Tools-Setup.log").c_str(), FILE_APPEND_DATA,
+                                   FILE_SHARE_READ, nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+            if (f != INVALID_HANDLE_VALUE)
+            {
+                std::wstring line = L"install failed (" + std::to_wstring(code) + L"): " + g_installError + L"\r\n";
+                for (auto& c : line) if (c == L'\n' && &c != &line.back()) c = L' ';
+                const int n = WideCharToMultiByte(CP_UTF8, 0, line.c_str(), static_cast<int>(line.size()), nullptr, 0, nullptr, nullptr);
+                std::string u(n, '\0');
+                WideCharToMultiByte(CP_UTF8, 0, line.c_str(), static_cast<int>(line.size()), u.data(), n, nullptr, nullptr);
+                DWORD w = 0;
+                WriteFile(f, u.data(), static_cast<DWORD>(u.size()), &w, nullptr);
+                CloseHandle(f);
+            }
+        }
+        return code;
+    }
+
+    // Copies the setup over the installed agent. The old agent was just ended, but
+    // Windows can keep its file locked for a moment; and if something still holds
+    // it, the file is renamed (allowed for a running exe) and removed at the next
+    // install or restart.
+    bool ReplaceAgentFile(std::wstring const& src, std::wstring const& target, DWORD& err)
+    {
+        for (int i = 0; i < 20; ++i)
+        {
+            if (CopyFileW(src.c_str(), target.c_str(), FALSE)) return true;
+            err = GetLastError();
+            if (err != ERROR_SHARING_VIOLATION && err != ERROR_ACCESS_DENIED && err != ERROR_LOCK_VIOLATION &&
+                err != ERROR_USER_MAPPED_FILE)
+                return false;
+            Sleep(250);
+        }
+        wchar_t suffix[32];
+        swprintf_s(suffix, L".%lu.old", GetTickCount());
+        const std::wstring aside = target + suffix;
+        if (!MoveFileExW(target.c_str(), aside.c_str(), MOVEFILE_REPLACE_EXISTING))
+        {
+            err = GetLastError();
+            return false;
+        }
+        MoveFileExW(aside.c_str(), nullptr, MOVEFILE_DELAY_UNTIL_REBOOT);
+        if (CopyFileW(src.c_str(), target.c_str(), FALSE)) return true;
+        err = GetLastError();
+        MoveFileExW(aside.c_str(), target.c_str(), MOVEFILE_REPLACE_EXISTING);   // put the old one back
+        return false;
+    }
+
+    // Files set aside by an earlier install (see ReplaceAgentFile).
+    void DeleteSetAsideFiles(std::wstring const& dir)
+    {
+        WIN32_FIND_DATAW fd;
+        HANDLE h = FindFirstFileW((dir + L"\\" + kExeName + L".*.old").c_str(), &fd);
+        if (h == INVALID_HANDLE_VALUE) return;
+        do { DeleteFileW((dir + L"\\" + fd.cFileName).c_str()); } while (FindNextFileW(h, &fd));
+        FindClose(h);
+    }
+
     int InstallElevated()
     {
         const std::wstring dir = InstallDir();
-        if (dir.empty()) return 2;
+        if (dir.empty()) return InstallFail(2, L"Could not find the Program Files folder.", ERROR_PATH_NOT_FOUND);
         const std::wstring target = dir + L"\\" + kExeName;
         StopRunningAgents();
-        SHCreateDirectoryExW(nullptr, dir.c_str(), nullptr);
-        if (_wcsicmp(SelfPath().c_str(), target.c_str()) != 0 && !CopyFileW(SelfPath().c_str(), target.c_str(), FALSE))
-            return 3;
+        const int mk = SHCreateDirectoryExW(nullptr, dir.c_str(), nullptr);
+        if (mk != ERROR_SUCCESS && mk != ERROR_ALREADY_EXISTS && mk != ERROR_FILE_EXISTS)
+            return InstallFail(2, L"Could not create the folder " + dir + L".", static_cast<DWORD>(mk));
+        DeleteSetAsideFiles(dir);
+        DWORD err = 0;
+        if (_wcsicmp(SelfPath().c_str(), target.c_str()) != 0 && !ReplaceAgentFile(SelfPath(), target, err))
+            return InstallFail(3, L"Could not copy the agent to " + target + L".", err);
         HKEY run = nullptr;
-        if (RegCreateKeyExW(HKEY_LOCAL_MACHINE, L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run", 0, nullptr, 0,
-                            KEY_SET_VALUE, nullptr, &run, nullptr) != ERROR_SUCCESS) return 4;
+        LSTATUS st = RegCreateKeyExW(HKEY_LOCAL_MACHINE, L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run", 0, nullptr, 0,
+                                     KEY_SET_VALUE, nullptr, &run, nullptr);
+        if (st != ERROR_SUCCESS)
+            return InstallFail(4, L"Could not register the agent to start at sign-in.", static_cast<DWORD>(st));
         SetRegString(run, kRunValue, L"\"" + target + L"\"");
         RegCloseKey(run);
         HKEY un = nullptr;
@@ -485,11 +582,21 @@ namespace
 static int AgentMain(std::wstring const& args)
 {
     const bool quiet = args.find(L"--quiet") != std::wstring::npos;
-    if (args.find(L"--install-elevated") != std::wstring::npos) return InstallElevated();
+    if (args.find(L"--install-elevated") != std::wstring::npos)
+    {
+        // The elevated half reports its own failure: it knows the step and the reason.
+        const int r = InstallElevated();
+        if (r != 0 && !quiet)
+            MessageBoxW(nullptr, (L"Installation failed.\n\n" + g_installError).c_str(), kProductName, MB_ICONWARNING);
+        return r;
+    }
     if (args.find(L"--uninstall-elevated") != std::wstring::npos) return UninstallElevated();
     if (args.find(L"--install") != std::wstring::npos)
     {
-        const int r = IsElevated() ? InstallElevated() : RunElevated(L"--install-elevated");
+        const bool elevated = IsElevated();
+        const int r = elevated ? InstallElevated()
+                               : RunElevated(quiet ? L"--install-elevated --quiet" : L"--install-elevated");
+        const DWORD startErr = g_startError;
         if (r == 0)
         {
             StartInstalledAgent();   // in this (non-elevated) user session
@@ -500,8 +607,14 @@ static int AgentMain(std::wstring const& args)
                     L"It starts automatically at every sign-in.",
                     kProductName, MB_ICONINFORMATION);
         }
-        else if (!quiet)
-            MessageBoxW(nullptr, L"Installation failed or was cancelled.", kProductName, MB_ICONWARNING);
+        else if (!quiet && r == -1)
+            MessageBoxW(nullptr, startErr == ERROR_CANCELLED
+                            ? L"Installation cancelled: administrator rights are needed to install HyprV Guest Tools."
+                            : (L"Installation failed: the setup could not start with administrator rights.\n\n" +
+                               SystemMessage(startErr)).c_str(),
+                        kProductName, MB_ICONWARNING);
+        else if (!quiet && elevated)
+            MessageBoxW(nullptr, (L"Installation failed.\n\n" + g_installError).c_str(), kProductName, MB_ICONWARNING);
         return r;
     }
     if (args.find(L"--uninstall") != std::wstring::npos)

@@ -15,6 +15,12 @@ All notable changes of this fork compared with upstream
   turned off they start paused (tap to play).
 
 ### Fixed
+- **Guest tools update failed in VMs that already had them** ("Installation failed or was
+  cancelled."): the setup did not reliably replace an agent that was installed and running.
+  Guest tools 1.2 waits for the old agent's file to be released, and if something still holds
+  it, sets it aside (removed at the next install or restart) and copies the new one. A failure
+  now says which step failed and why (Windows' own message, also written to
+  %TEMP%\HyprV-Guest-Tools-Setup.log), and refusing the administrator prompt says so.
 - **New VM without administrator rights.** Since 1.9.7 the app normally runs unelevated (account
   in "Hyper-V Administrators"). Windows then refuses new folders inside Hyper-V's own folder
   (C:\ProgramData\Microsoft\Windows\Hyper-V), so choosing it as a new VM's location failed

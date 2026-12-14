@@ -278,6 +278,34 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw "published agent ($tag) compatibility failed" }
           } catch { Write-Host "OLD AGENT check: $_"; throw }
           }
+          # Updating the guest tools in a VM that already runs an installed agent 1.0
+          # (v1.9.5): the old agent is running while the new setup replaces it.
+          # First with the latest release's setup (information: shows how it behaves),
+          # then with this build's, which must succeed.
+          $oldSetup = "$env:RUNNER_TEMP\old-agent-v1.9.5-hardened.exe"
+          $uk = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\HyprVGuestTools'
+          $setupLog = "$env:TEMP\HyprV-Guest-Tools-Setup.log"
+          foreach ($case in @(@{ n = "latest release ($latestTag)"; exe = "$env:RUNNER_TEMP\old-agent-$latestTag.exe"; must = $false },
+                              @{ n = 'this build'; exe = (Resolve-Path guest-build\hyprv-guest-agent.exe).Path; must = $true })) {
+            Remove-Item $setupLog -ErrorAction SilentlyContinue
+            $p0 = Start-Process $oldSetup -ArgumentList '--install', '--quiet' -Wait -PassThru
+            Start-Sleep -Seconds 2
+            $running = @(Get-Process hyprv-guest-agent -ErrorAction SilentlyContinue).Count
+            Write-Host "AGENT UPGRADE [$($case.n)]: agent 1.0 installed (exit $($p0.ExitCode)), running agents: $running, version '$((Get-ItemProperty $uk -ErrorAction SilentlyContinue).DisplayVersion)'"
+            $p1 = Start-Process $case.exe -ArgumentList '--install', '--quiet' -Wait -PassThru
+            Start-Sleep -Seconds 2
+            $ver = (Get-ItemProperty $uk -ErrorAction SilentlyContinue).DisplayVersion
+            $fv = (Get-Item "$env:ProgramFiles\HyprV Guest Tools\hyprv-guest-agent.exe" -ErrorAction SilentlyContinue).VersionInfo.FileVersion
+            $now = @(Get-Process hyprv-guest-agent -ErrorAction SilentlyContinue | ForEach-Object { $_.Path }) -join ', '
+            Write-Host "AGENT UPGRADE [$($case.n)]: exit $($p1.ExitCode), registered version '$ver', installed file $fv, running: $now"
+            if (Test-Path $setupLog) { Get-Content $setupLog | ForEach-Object { Write-Host "  setup log: $_" } }
+            $ok = $p1.ExitCode -eq 0 -and $fv -and $fv -notlike '1.0.*'
+            Write-Host "AGENT UPGRADE [$($case.n)]: $(if ($ok) { 'OK' } else { 'FAILED' })"
+            Start-Process $case.exe -ArgumentList '--uninstall', '--quiet' -Wait
+            Start-Sleep -Seconds 4
+            Get-Process hyprv-guest-agent -ErrorAction SilentlyContinue | Stop-Process -Force
+            if ($case.must -and -not $ok) { throw "updating a running agent 1.0 failed" }
+          }
           # The app normally runs WITHOUT administrator rights: can a standard account
           # listen on the service? Real local accounts, not elevated.
           $exe = (Resolve-Path guest-build\guest_channel_test.exe).Path

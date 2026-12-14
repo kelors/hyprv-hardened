@@ -439,6 +439,16 @@ jobs:
             for ($i = 0; $i -lt $b64.Length; $i += 4000) { Write-Host ("PNG " + $b64.Substring($i, [Math]::Min(4000, $b64.Length - $i))) }
             Write-Host "PNGEND $name"
           }
+          # Windows' "Animation effects" are off on the runner; turn them on, as on a normal PC,
+          # so the first-launch presentation plays its animation (checked below).
+          Add-Type @"
+          using System; using System.Runtime.InteropServices;
+          public static class W32o {
+            [DllImport("user32.dll")] public static extern bool SystemParametersInfo(uint a, uint p, out bool v, uint f);
+            [DllImport("user32.dll")] public static extern bool SystemParametersInfo(uint a, uint p, IntPtr v, uint f);
+          }
+          "@
+          [W32o]::SystemParametersInfo(0x1043, 0, [IntPtr]1, 3) | Out-Null   # SPI_SETCLIENTAREAANIMATION, update + broadcast
           $p = Start-Process -FilePath "dist\HyprV Hardnd\HyprV Hardnd.exe" -PassThru
           Start-Sleep -Seconds 15
           if ($p.HasExited) { throw "HyprV Hardnd.exe exited early with code $($p.ExitCode)" }
@@ -448,10 +458,6 @@ jobs:
           # 0.7 s apart; the GIF sits in the middle of the window. Information only (the
           # animation starts paused when Windows' animation effects are off).
           try {
-            Add-Type @"
-          using System; using System.Runtime.InteropServices;
-          public static class W32o { [DllImport("user32.dll")] public static extern bool SystemParametersInfo(uint a, uint p, out bool v, uint f); }
-          "@
             $anim = $false; [W32o]::SystemParametersInfo(0x1042, 0, [ref]$anim, 0) | Out-Null   # SPI_GETCLIENTAREAANIMATION
             $p.Refresh(); $r = New-Object W32+RECT
             [W32]::DwmGetWindowAttribute($p.MainWindowHandle, 9, [ref]$r, 16) | Out-Null

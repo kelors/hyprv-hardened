@@ -292,6 +292,8 @@
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="Auto" x:Name="captionButtonReserve" />
                     </Grid.ColumnDefinitions>
 
@@ -314,7 +316,37 @@
                          toggle is on; enabled when the active VM tab has
                          debugger arguments configured. UpdateDebuggerButton
                          drives both states. -->
+                    <!-- HyprV Hardnd: VM display — "Fit to window" / "Actual size"
+                         toggle and full screen. Shown on VM tabs; tooltips and
+                         glyphs set by UpdateSessionButtons. -->
                     <Button Grid.Column="1"
+                            x:Name="displayModeBtn"
+                            Click="OnDisplayModeClick"
+                            Background="Transparent"
+                            BorderThickness="0"
+                            CornerRadius="0"
+                            Height="32"
+                            Width="46"
+                            VerticalAlignment="Top"
+                            Visibility="Collapsed"
+                            UseSystemFocusVisuals="False">
+                        <FontIcon x:Name="displayModeIcon" FontFamily="Segoe MDL2 Assets" Glyph="&#xE71E;" FontSize="14" />
+                    </Button>
+                    <Button Grid.Column="2"
+                            x:Name="fullScreenBtn"
+                            Click="OnFullScreenClick"
+                            Background="Transparent"
+                            BorderThickness="0"
+                            CornerRadius="0"
+                            Height="32"
+                            Width="46"
+                            VerticalAlignment="Top"
+                            Visibility="Collapsed"
+                            UseSystemFocusVisuals="False">
+                        <FontIcon FontFamily="Segoe MDL2 Assets" Glyph="&#xE740;" FontSize="14" />
+                    </Button>
+
+                    <Button Grid.Column="3"
                             x:Name="debugBtn"
                             Click="OnDebuggerClick"
                             Background="Transparent"
@@ -332,7 +364,7 @@
                     <!-- Info button — mirror of the hamburger at the top left.
                          Toggles the right info flyout for the current tab's VM.
                          CornerRadius=0 so the hover bg fills the full bounds. -->
-                    <Button Grid.Column="2"
+                    <Button Grid.Column="4"
                             x:Name="infoBtn"
                             Click="OnInfoClick"
                             Background="Transparent"
@@ -348,7 +380,7 @@
 
                     <!-- Settings. Top-aligned to match the system caption row.
                          CornerRadius=0 so the hover bg fills the full bounds. -->
-                    <Button Grid.Column="3"
+                    <Button Grid.Column="5"
                             x:Name="settingsBtn"
                             Click="OnSettingsClick"
                             Background="Transparent"
@@ -362,7 +394,7 @@
                         <FontIcon FontFamily="Segoe MDL2 Assets" Glyph="&#xE713;" FontSize="14" />
                     </Button>
 
-                    <Grid Grid.Column="4" Width="150" />
+                    <Grid Grid.Column="6" Width="150" />
                 </Grid>
             </TabView.TabStripFooter>
 

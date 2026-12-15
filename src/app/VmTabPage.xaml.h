@@ -92,6 +92,15 @@ namespace winrt::hyprv_app::implementation
         void OnPlaceholderRetryClick(Windows::Foundation::IInspectable const&,
                                      Microsoft::UI::Xaml::RoutedEventArgs const&);
 
+        // HyprV Hardnd: VM display. "Fit to window" scales the session into the
+        // tab (never scroll bars); "Actual size" shows it 1:1. Full screen uses
+        // mstscax's own full-screen mode (connection bar, CTRL+ALT+BREAK).
+        bool SessionLive() const { return m_client != nullptr && m_connected; }
+        bool FitToWindow() const { return m_fit; }
+        void SetFitToWindow(bool fit);
+        bool IsFullScreen() const { return m_fullScreen; }
+        void EnterFullScreen();
+
     private:
         void OnLoaded();
         void OnRdpHostSizeChanged(Windows::Foundation::IInspectable const&,
@@ -160,6 +169,8 @@ namespace winrt::hyprv_app::implementation
         // surface an empty popup over a non-running / disconnected session
         // (which is the underlying cause of the white-screen-on-tab-back bug).
         bool                                          m_connected  = false;
+        bool                                          m_fit        = true;    // HyprV Hardnd
+        bool                                          m_fullScreen = false;   // HyprV Hardnd
         // Hardening: generation of the current rdphost client (stale callbacks
         // from a torn-down client are ignored) + "tab closed" latch.
         uint64_t                                      m_clientGen  = 0;

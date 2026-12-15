@@ -1,5 +1,5 @@
 ﻿; HyprV Hardnd installer (Inno Setup 6). Saved as UTF-8 with BOM (French texts). Built by CI:
-;   iscc /DMyAppVersion=1.9.9.0 "/DSourceDir=..\dist\HyprV Hardnd" installer\hyprv-hardened.iss
+;   iscc /DMyAppVersion=2.0.0.0 "/DSourceDir=..\dist\HyprV Hardnd" installer\hyprv-hardened.iss
 ; Installs into Program Files (only administrators can modify it, so an
 ; unelevated program can't swap a DLL that hyprv later loads elevated), adds a
 ; Start-menu shortcut (+ optional desktop one) and an uninstaller.
@@ -190,10 +190,73 @@ begin
     Log(Format('Could not add the account to Hyper-V Administrators (code %d).', [Code]));
 end;
 
+// ---- Guest tools disc held by VMs ------------------------------------------
+// A VM with the HYPRV_TOOLS disc in its DVD drive keeps HyprV-Guest-Tools.iso
+// open: the update could not replace it. So before installing, the disc is
+// taken out of every VM that has it (allowed while a VM runs, like ejecting a
+// disc), and after installing, the new disc is put back in the same drives.
+// Hyper-V's PowerShell module (64-bit PowerShell; Setup runs in 64-bit mode).
+var
+  GuestDiscDrives: String;   // "vmId,controller,location;..." taken out before installing
+
+function PsQuoted(const S: String): String;
+begin
+  Result := S;
+  StringChangeEx(Result, '''', '''''', True);   // ' -> '' inside a PowerShell '...' string
+end;
+
+function OnlyDriveListChars(const S: String): Boolean;
+var
+  I: Integer;
+begin
+  Result := True;
+  for I := 1 to Length(S) do
+    if Pos(S[I], '0123456789abcdefABCDEF-,;') = 0 then
+    begin
+      Result := False;
+      Exit;
+    end;
+end;
+
+// Takes the disc (any of these paths) out of every VM. Returns the drives emptied.
+function EjectGuestToolsDisc(const Iso1, Iso2: String): String;
+var
+  Output: String;
+begin
+  Result := '';
+  if RunPs(
+    'try { Import-Module Hyper-V -ErrorAction Stop } catch { exit 2 }; ' +
+    '$isos = @(''' + PsQuoted(Iso1) + ''', ''' + PsQuoted(Iso2) + '''); $out = @(); ' +
+    'foreach ($d in @(Get-VM | Get-VMDvdDrive)) { if ($d.Path -and ($isos -contains $d.Path)) { ' +
+    'try { Set-VMDvdDrive -VMDvdDrive $d -Path $null -ErrorAction Stop; $out += ($d.VMId.ToString() + '','' + $d.ControllerNumber + '','' + $d.ControllerLocation) } catch { } } }; ' +
+    'Write-Output ($out -join '';''); exit 0', Output) = 0 then
+  begin
+    if OnlyDriveListChars(Output) then
+      Result := Output;
+  end;
+  Log('Guest tools disc taken out of: "' + Result + '"');
+end;
+
+procedure ReinsertGuestToolsDisc(const Drives, Iso: String);
+var
+  Output: String;
+begin
+  if (Drives = '') or not OnlyDriveListChars(Drives) then
+    Exit;
+  RunPs(
+    'try { Import-Module Hyper-V -ErrorAction Stop } catch { exit 2 }; ' +
+    'foreach ($e in ''' + Drives + '''.Split('';'')) { $p = $e.Split('',''); if ($p.Count -ne 3) { continue }; ' +
+    'try { $vm = Get-VM -Id $p[0] -ErrorAction Stop; ' +
+    'Get-VMDvdDrive -VM $vm -ControllerNumber $p[1] -ControllerLocation $p[2] -ErrorAction Stop | Set-VMDvdDrive -Path ''' + PsQuoted(Iso) + ''' -ErrorAction Stop; ' +
+    'Write-Output (''put back in '' + $p[0] + ''. '') } catch { Write-Output (''not put back in '' + $p[0] + '': '' + $_.Exception.Message + ''. '') } }; exit 0', Output);
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if (CurStep = ssPostInstall) and WizardIsTaskSelected('hvadmins') then
     AddToHyperVAdmins;
+  if CurStep = ssPostInstall then
+    ReinsertGuestToolsDisc(GuestDiscDrives, AddBackslash(ExpandConstant('{app}')) + 'HyprV-Guest-Tools.iso');
 end;
 
 procedure CurPageChanged(CurPageID: Integer);
@@ -221,6 +284,9 @@ var
   Sid: String;
   ResultCode: Integer;
 begin
+  // Uninstall: the disc must leave the VMs, or its file can't be deleted.
+  if CurUninstallStep = usUninstall then
+    EjectGuestToolsDisc(AddBackslash(ExpandConstant('{app}')) + 'HyprV-Guest-Tools.iso', '');
   if (CurUninstallStep <> usPostUninstall) or UninstallKeepsHvAdmins then
     Exit;
   if not RegQueryStringValue(HKLM, HvKey, HvAddedValue, Sid) then
@@ -254,10 +320,16 @@ var
   ResultCode, Waited: Integer;
 begin
   Result := '';
-  if not RegQueryStringValue(HKLM, UninstKey, 'UninstallString', UninstallString) then
-    Exit;
   if not RegQueryStringValue(HKLM, UninstKey, 'InstallLocation', OldDir) then
     OldDir := '';
+  // Before anything else: VMs must let go of the guest tools disc (see above).
+  if OldDir <> '' then
+    GuestDiscDrives := EjectGuestToolsDisc(AddBackslash(ExpandConstant('{app}')) + 'HyprV-Guest-Tools.iso',
+                                           AddBackslash(RemoveBackslashUnlessRoot(OldDir)) + 'HyprV-Guest-Tools.iso')
+  else
+    GuestDiscDrives := EjectGuestToolsDisc(AddBackslash(ExpandConstant('{app}')) + 'HyprV-Guest-Tools.iso', '');
+  if not RegQueryStringValue(HKLM, UninstKey, 'UninstallString', UninstallString) then
+    Exit;
   Log('Removing the previous version: ' + UninstallString);
   // /KEEPHVADMINS: an update must not take the account out of "Hyper-V
   // Administrators" (uninstallers that don't know the switch ignore it).

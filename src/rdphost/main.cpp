@@ -172,6 +172,33 @@ namespace
             // UpdateSessionDisplaySettings. For non-enhanced sessions this is just
             // a hint; the AtlAxWin gets resized by WndProc's WM_SIZE handler anyway.
             break;
+        case ipc::P2C::SetSmartSizing:
+        {
+            if (size < sizeof(ipc::SetSmartSizing)) break;
+            ipc::SetSmartSizing cmd{};
+            memcpy(&cmd, payload, sizeof(cmd));
+            g_host->OnSetSmartSizing(cmd.enabled != 0);
+            break;
+        }
+        case ipc::P2C::SetFullScreen:
+        {
+            if (size < sizeof(ipc::SetFullScreen)) break;
+            ipc::SetFullScreen cmd{};
+            memcpy(&cmd, payload, sizeof(cmd));
+            std::wstring title;
+            if (cmd.titleByteLen && cmd.titleByteLen <= size - sizeof(cmd) && cmd.titleByteLen < 4096)
+            {
+                const char* t = reinterpret_cast<const char*>(payload + sizeof(cmd));
+                const int n = MultiByteToWideChar(CP_UTF8, 0, t, static_cast<int>(cmd.titleByteLen), nullptr, 0);
+                if (n > 0)
+                {
+                    title.resize(static_cast<size_t>(n));
+                    MultiByteToWideChar(CP_UTF8, 0, t, static_cast<int>(cmd.titleByteLen), title.data(), n);
+                }
+            }
+            g_host->OnSetFullScreen(cmd.enabled != 0, title);
+            break;
+        }
         case ipc::P2C::TypeText:
             // Parent handles TypeText directly via WMI (IMsvm_Keyboard). The control
             // doesn't expose a string-input API, and we don't pull WMI into rdphost.

@@ -2545,6 +2545,7 @@ namespace winrt::hyprv_app::implementation
         }
         SyncRailSelectionToActive();
         UpdateDebuggerButton();   // enabled state follows the active VM
+        UpdateSessionButtons();
         // Selection change is a persistable event — restore on next
         // launch should land on the same tab the user left active.
         PersistOpenTabs();
@@ -2817,6 +2818,7 @@ namespace winrt::hyprv_app::implementation
         // Cheap; catches debugger feature-toggle / per-VM args changes within
         // ~1s without needing a tab switch.
         UpdateDebuggerButton();
+        UpdateSessionButtons();
         // Record positive enhanced-session observations into Settings so the
         // context menu can correctly grey the toggle even when the VM is
         // currently off (Hyper-V only reports EnhancedSessionModeState while
@@ -3006,6 +3008,48 @@ namespace winrt::hyprv_app::implementation
                 TR(L").\n\nCheck the debugger in App Settings → Debugger and the "
                 L"arguments in this VM's Debugger settings."));
         }
+    }
+
+    void MainWindow::OnDisplayModeClick(IInspectable const&, RoutedEventArgs const&)
+    {
+        auto active = ActiveTab();
+        if (!active) return;
+        auto impl = winrt::get_self<implementation::VmTabPage>(active);
+        impl->SetFitToWindow(!impl->FitToWindow());
+        UpdateSessionButtons();
+    }
+
+    void MainWindow::OnFullScreenClick(IInspectable const&, RoutedEventArgs const&)
+    {
+        auto active = ActiveTab();
+        if (!active) return;
+        winrt::get_self<implementation::VmTabPage>(active)->EnterFullScreen();
+    }
+
+    void MainWindow::UpdateSessionButtons()
+    {
+        using Microsoft::UI::Xaml::Visibility;
+        auto modeBtn = displayModeBtn();
+        auto fullBtn = fullScreenBtn();
+        if (!modeBtn || !fullBtn) return;
+        auto active = ActiveTab();
+        const Visibility vis = active ? Visibility::Visible : Visibility::Collapsed;
+        modeBtn.Visibility(vis);
+        fullBtn.Visibility(vis);
+        if (!active) return;
+        auto impl = winrt::get_self<implementation::VmTabPage>(active);
+        // The glyph and tooltip say what a click does.
+        const bool fit = impl->FitToWindow();
+        if (auto icon = displayModeIcon()) icon.Glyph(fit ? L"\uE71E" : L"\uE9A6");
+        Microsoft::UI::Xaml::Controls::ToolTipService::SetToolTip(modeBtn,
+            winrt::box_value(winrt::hstring{ fit ? TR(L"Display: fit to window. Click to show the VM at actual size (scroll bars if it is bigger than the window).")
+                                 : TR(L"Display: actual size. Click to fit the VM to the window.") }));
+        // Full screen needs a live session (dimmed, not disabled, like the debugger button).
+        const bool live = impl->SessionLive();
+        fullBtn.IsHitTestVisible(live);
+        fullBtn.Opacity(live ? 1.0 : 0.4);
+        Microsoft::UI::Xaml::Controls::ToolTipService::SetToolTip(fullBtn,
+            winrt::box_value(winrt::hstring{ TR(L"Full screen (to leave: the restore button on the bar at the top of the screen, or Ctrl+Alt+Break)") }));
     }
 
     void MainWindow::UpdateDebuggerButton()

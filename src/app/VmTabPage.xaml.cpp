@@ -15,6 +15,7 @@
 #include <winrt/Microsoft.UI.Windowing.h>
 #include <winrt/Microsoft.UI.h>                  // WindowId
 
+#include <algorithm>
 #include <cmath>
 #include <cstdarg>
 #include <cstdio>
@@ -260,10 +261,27 @@ namespace winrt::hyprv_app::implementation
         m_client->Stop();
         m_client.reset();
         m_connected = false;
+        m_fullScreen = false;
         // Deferred-show flag is tied to the existence of a connected
         // client; without one there's nothing to surface, so clear it
         // so a future spawn doesn't inherit stale state.
         m_deferredShow = false;
+    }
+
+    void VmTabPage::SetFitToWindow(bool fit)
+    {
+        m_fit = fit;
+        hyprv::app::settings::Settings::Instance().SetSessionFit(fit);
+        if (m_client) m_client->SetSmartSizing(fit);
+        UpdateRdphostBounds();
+    }
+
+    void VmTabPage::EnterFullScreen()
+    {
+        if (!m_client || !m_connected || m_fullScreen) return;
+        std::wstring name;
+        if (auto vo = hyprv::app::vm::VMManager::Instance().GetByGuid(m_vmGuid)) name = vo->elementName;
+        m_client->SetFullScreen(true, name);
     }
 
     void VmTabPage::StartEnhancedFit()
@@ -306,7 +324,7 @@ namespace winrt::hyprv_app::implementation
                 // reconnect dynamic-channel lag. Stop quietly on timeout — a
                 // future window resize still re-fits via the normal path.
                 if (++self->m_enhancedFitTicks > 60 ||
-                    !self->m_enhancedReady || !self->m_client)
+                    !self->m_enhancedReady || !self->m_client || self->m_fullScreen)
                 {
                     self->StopEnhancedFit();
                     return;
@@ -951,14 +969,31 @@ namespace winrt::hyprv_app::implementation
         int h = m_sessionH;
         if (w <= 0) w = 1024;
         if (h <= 0) h = 768;
-        // Cap to Border in case the window is smaller than the session.
-        if (w > bw) w = bw;
-        if (h > bh) h = bh;
+        if (m_fit && bw > 0 && bh > 0)
+        {
+            // HyprV Hardnd "Fit to window": mstscax scales the session
+            // (SmartSizing) into the largest rect of the same proportions that
+            // fits the tab — the whole desktop is always visible, no scroll bars.
+            const double k = std::min(static_cast<double>(bw) / w, static_cast<double>(bh) / h);
+            w = std::max(1, static_cast<int>(std::lround(w * k)));
+            h = std::max(1, static_cast<int>(std::lround(h * k)));
+            if (w > bw) w = bw;
+            if (h > bh) h = bh;
+        }
+        else
+        {
+            // "Actual size": cap to Border in case the window is smaller than the
+            // session (mstscax then shows scroll bars).
+            if (w > bw) w = bw;
+            if (h > bh) h = bh;
+        }
         sx += (bw - w) / 2;
         sy += (bh - h) / 2;
-        HyprvAppLog(L"[bnd]   final popup rect = %d,%d %dx%d", sx, sy, w, h);
+        HyprvAppLog(L"[bnd]   final popup rect = %d,%d %dx%d fit=%d", sx, sy, w, h, m_fit ? 1 : 0);
 
         m_client->Reposition(sx, sy, w, h);
+        // In full screen the session follows the screen, not this tab.
+        if (m_fullScreen) return;
         // Only send UpdateSessionDisplaySettings post-OnLoginComplete in
         // enhanced mode (basic-mode mstscax doesn't honor it, and pre-login
         // enhanced returns E_FAIL). The actual resize confirmation arrives
@@ -1124,6 +1159,39 @@ namespace winrt::hyprv_app::implementation
             });
             HyprvAppLog(L"[cb] OnConnected TryEnqueue=%d", ok ? 1 : 0);
         };
+        m_client->OnFullScreenChanged = [queue, weakSelf, gen](bool fullScreen)
+        {
+            queue.TryEnqueue([weakSelf, gen, fullScreen] {
+                auto self = weakSelf.get();
+                if (!self || self->m_clientGen != gen) return;
+                self->m_fullScreen = fullScreen;
+                HyprvAppLog(L"[ui] full screen %d", fullScreen ? 1 : 0);
+                if (fullScreen)
+                {
+                    self->StopEnhancedFit();
+                    // Enhanced session: resize the guest desktop to the screen.
+                    // (A basic session keeps its resolution; Fit scales it.)
+                    MONITORINFO mi{ sizeof(mi) };
+                    if (self->m_wantedEnhanced && self->m_enhancedReady && self->m_client &&
+                        GetMonitorInfoW(MonitorFromWindow(self->m_windowHwnd, MONITOR_DEFAULTTONEAREST), &mi))
+                    {
+                        UINT dpi = self->m_dpiOverridePercent
+                            ? static_cast<UINT>(self->m_dpiOverridePercent * 96 / 100)
+                            : GetDpiForWindow(self->m_windowHwnd);
+                        self->m_client->InvalidateSessionDisplayCache();
+                        self->m_client->UpdateSessionDisplaySettings(
+                            static_cast<uint32_t>(mi.rcMonitor.right - mi.rcMonitor.left),
+                            static_cast<uint32_t>(mi.rcMonitor.bottom - mi.rcMonitor.top), dpi, dpi);
+                    }
+                }
+                else
+                {
+                    // Back in the tab: fit the session to it again.
+                    if (self->m_wantedEnhanced && self->m_enhancedReady) self->StartEnhancedFit();
+                    else self->UpdateRdphostBounds();
+                }
+            });
+        };
         m_client->OnDesktopResized = [queue, weakSelf, gen](uint32_t w, uint32_t h)
         {
             HyprvAppLog(L"[cb] OnDesktopResized %ux%u (rx thread)", w, h);
@@ -1220,6 +1288,7 @@ namespace winrt::hyprv_app::implementation
                     const bool wasConnected = self->m_connected;
                     self->SetStatus(text);
                     self->m_connected = false;
+                    self->m_fullScreen = false;
 
                     // Enhanced back-off: an enhanced attempt that dropped before
                     // ever reaching login-complete means enhanced isn't usable
@@ -1434,6 +1503,9 @@ namespace winrt::hyprv_app::implementation
         if (userOpts.redirectSmartCards)   flags |= hyprv::ipc::Flag_RedirectSmartCards;
         if (userOpts.redirectPorts)        flags |= hyprv::ipc::Flag_RedirectPorts;
         if (userOpts.audioCaptureRedirect) flags |= hyprv::ipc::Flag_AudioCaptureRedirect;
+        m_fit = hyprv::app::settings::Settings::Instance().SessionFit();
+        m_fullScreen = false;
+        if (m_fit) flags |= hyprv::ipc::Flag_SmartSizing;
         opts.flags = flags;
         // Settings::RdpOptions::AudioMode values are deliberately aligned
         // with hyprv::ipc::AudioMode so the cast is a no-op numerically —

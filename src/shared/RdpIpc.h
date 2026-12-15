@@ -48,6 +48,8 @@ namespace hyprv::ipc
         SetEnhanced                  = 8,  // toggle enhanced mode without losing tab
         SendCtrlAltDel               = 9,
         TypeText                     = 10,
+        SetSmartSizing               = 11,  // HyprV Hardnd: scale the session to the popup (fit) or not
+        SetFullScreen                = 12,  // HyprV Hardnd: mstscax's own full-screen mode (payload SetFullScreen + UTF-8 title)
     };
 
     // Child -> Parent notifications. Values 128..255 so a printed dump can see direction at a glance.
@@ -63,6 +65,7 @@ namespace hyprv::ipc
         Error          = 135,
         MouseActivated = 136,
         LogLine        = 137,  // diagnostic text — payload is `LogLine` header + UTF-8 bytes
+        FullScreenChanged = 138,  // HyprV Hardnd: mstscax entered / left full screen (payload FullScreenChanged)
     };
 
 #pragma pack(push, 1)
@@ -116,6 +119,7 @@ namespace hyprv::ipc
         Flag_RedirectPorts          = 1u << 10,
         Flag_RedirectSmartCards     = 1u << 11,
         Flag_AudioCaptureRedirect   = 1u << 12,
+        Flag_SmartSizing            = 1u << 13,  // HyprV Hardnd: start with the session scaled to the popup
     };
 
     enum class AudioMode : uint8_t
@@ -185,6 +189,26 @@ namespace hyprv::ipc
     struct SetEnhanced
     {
         uint8_t  enabled;       // 0 or 1
+        uint8_t  reserved[3];
+    };
+
+    // HyprV Hardnd: display mode and full screen.
+    struct SetSmartSizing
+    {
+        uint8_t  enabled;       // 0 or 1
+        uint8_t  reserved[3];
+    };
+
+    struct SetFullScreen
+    {
+        uint8_t  enabled;       // 0 or 1
+        uint8_t  reserved[3];
+        uint32_t titleByteLen;  // UTF-8 window title follows (the VM name)
+    };
+
+    struct FullScreenChanged
+    {
+        uint8_t  fullScreen;    // 0 or 1
         uint8_t  reserved[3];
     };
 

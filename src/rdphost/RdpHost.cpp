@@ -87,6 +87,7 @@ namespace hyprv::rdphost
         virtual void OnEvActLoginComplete() = 0;
         virtual void OnEvActDisconnected(long discReason) = 0;
         virtual void OnEvActDesktopSizeChange(long w, long h) = 0;
+        virtual void OnEvActFullScreen(bool fullScreen) = 0;
         virtual ~ImplCallbacks() = default;
     };
 
@@ -102,6 +103,7 @@ namespace hyprv::rdphost
         bool                             enhancedActive = false;
         int                              sessionWidth = 0;
         int                              sessionHeight = 0;
+        bool                             smartSizing = true;   // HyprV Hardnd: fit by default
 
         explicit Impl(IpcClient& ref) : ipc(ref) {}
 
@@ -360,6 +362,12 @@ namespace hyprv::rdphost
             HyprvLog(L"[cb] Disconnected disc=%ld ext=%ld fatal=%d (queued)",
                 discReason, static_cast<long>(ext), fatal ? 1 : 0);
         }
+        void OnEvActFullScreen(bool fullScreen) override
+        {
+            hyprv::ipc::FullScreenChanged f{ fullScreen ? uint8_t{1} : uint8_t{0}, {0,0,0} };
+            QueueOutbound(hyprv::ipc::C2P::FullScreenChanged, &f, sizeof(f));
+            HyprvLog(L"[cb] FullScreen %d (queued)", fullScreen ? 1 : 0);
+        }
         void OnEvActDesktopSizeChange(long w, long h) override
         {
             sessionWidth  = static_cast<int>(w);
@@ -405,6 +413,8 @@ namespace hyprv::rdphost
             else
                 m_cb->OnEvActDisconnected(0);
             break;
+        case DISPID_OnEnterFullScreenMode: m_cb->OnEvActFullScreen(true); break;
+        case DISPID_OnLeaveFullScreenMode: m_cb->OnEvActFullScreen(false); break;
         case DISPID_OnRemoteDesktopSizeChange:
             if (dp && dp->cArgs >= 2 && dp->rgvarg[1].vt == VT_I4 && dp->rgvarg[0].vt == VT_I4)
             {
@@ -503,7 +513,8 @@ namespace hyprv::rdphost
             m_impl->ipc.Send(hyprv::ipc::C2P::Error, &err, sizeof(err));
             return;
         }
-        adv6->put_SmartSizing(VARIANT_FALSE);
+        m_impl->smartSizing = (opt.flags & hyprv::ipc::Flag_SmartSizing) != 0;
+        adv6->put_SmartSizing(m_impl->smartSizing ? VARIANT_TRUE : VARIANT_FALSE);
         // Disable mstscax's built-in auto-reconnect here too — a real RDP host
         // that goes unreachable should surface as a prompt OnDisconnected so
         // the parent can show its placeholder / error path, not sit on the
@@ -645,7 +656,8 @@ namespace hyprv::rdphost
         // (which we ensure via popup pinning + AtlAxWin WM_SIZE). Without
         // this explicit value mstscax's default may scale or letterbox
         // depending on host version. VMPlex sets the same — RdpClient.cs:102.
-        adv6->put_SmartSizing(VARIANT_FALSE);
+        m_impl->smartSizing = (opt.flags & hyprv::ipc::Flag_SmartSizing) != 0;
+        adv6->put_SmartSizing(m_impl->smartSizing ? VARIANT_TRUE : VARIANT_FALSE);
         // Disable mstscax's BUILT-IN auto-reconnect. By default it's ON, so a
         // transport stall (notably: the user breaks into a KERNEL DEBUGGER and
         // the guest CPU halts — VM stays "Running" but no RDP frames flow)
@@ -892,6 +904,42 @@ namespace hyprv::rdphost
         // remember the requested state; the parent should follow with Disconnect
         // then a fresh ConnectLocalVm with the updated flag.
         m_impl->enhancedRequested = enhanced;
+    }
+
+    // HyprV Hardnd: "Fit to window" (scaled, never scroll bars) vs "Actual size".
+    // SmartSizing can change while connected.
+    void RdpHost::OnSetSmartSizing(bool enabled)
+    {
+        m_impl->smartSizing = enabled;
+        if (!m_impl->rdp) return;
+        CComPtr<IMsRdpClientAdvancedSettings6> adv6;
+        HRESULT hr = E_FAIL;
+        if (SUCCEEDED(m_impl->rdp->get_AdvancedSettings7(&adv6)) && adv6)
+            hr = adv6->put_SmartSizing(enabled ? VARIANT_TRUE : VARIANT_FALSE);
+        HyprvLog(L"[host] SetSmartSizing(%d) hr=0x%08lx", enabled ? 1 : 0, hr);
+    }
+
+    // HyprV Hardnd: the control's own full-screen mode (what mstsc does): its
+    // connection bar restores or minimizes, CTRL+ALT+BREAK toggles.
+    void RdpHost::OnSetFullScreen(bool enabled, std::wstring const& title)
+    {
+        if (!m_impl->rdp) return;
+        if (enabled && !title.empty())
+        {
+            m_impl->rdp->put_FullScreenTitle(CComBSTR(title.c_str()));
+            // The bar shows the server ("localhost" for a VM console) unless told.
+            CComQIPtr<IMsRdpClientNonScriptable3> ns3(m_impl->unk);
+            if (ns3) ns3->put_ConnectionBarText(CComBSTR(title.c_str()));
+        }
+        CComPtr<IMsRdpClientAdvancedSettings6> adv6;
+        if (SUCCEEDED(m_impl->rdp->get_AdvancedSettings7(&adv6)) && adv6)
+        {
+            adv6->put_DisplayConnectionBar(VARIANT_TRUE);
+            adv6->put_ConnectionBarShowRestoreButton(VARIANT_TRUE);
+            adv6->put_ConnectionBarShowMinimizeButton(VARIANT_TRUE);
+        }
+        HRESULT hr = m_impl->rdp->put_FullScreen(enabled ? VARIANT_TRUE : VARIANT_FALSE);
+        HyprvLog(L"[host] SetFullScreen(%d) hr=0x%08lx", enabled ? 1 : 0, hr);
     }
 
     void RdpHost::OnSendCtrlAltDel()

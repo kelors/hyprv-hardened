@@ -67,6 +67,8 @@ namespace hyprv::app::settings
         std::wstring newVmLocation;
         // First-launch presentation already shown (set when it opens).
         bool onboardingShown = false;
+        // VM display: scaled to fit the window (true) or actual size with scroll bars.
+        bool sessionFit = true;
     };
 
     // VM debugger launch — a niche feature (gated by `enabled`, off by
@@ -275,6 +277,8 @@ namespace hyprv::app::settings
         void SetNewVmLocation(std::wstring const& path);
         bool OnboardingShown() const;
         void SetOnboardingShown(bool shown);
+        bool SessionFit() const;
+        void SetSessionFit(bool fit);
         void SetLanguage(int lang);
         void SetCloseAction(int action);
         void SetSkippedUpdateTag(std::wstring const& tag);

@@ -656,6 +656,7 @@ jobs:
             [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
             [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
             [DllImport("user32.dll")] public static extern void mouse_event(int f, int x, int y, int d, int e);
+            [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, int flags, int extra);
           }
           "@
           New-Item -ItemType Directory -Force screenshots | Out-Null
@@ -941,6 +942,53 @@ jobs:
                 # (microsoft-ui-xaml #7690): no new window is the expected result here.
                 if ($afterW -gt $before) { Write-Host "DRAG tear-out: new window" } else { Write-Host "DRAG tear-out: no new window (expected: the app is elevated in CI)" }
               } catch { Write-Host "DRAG FAILED: $_" }
+              # VM display: "Fit to window" (default) / "Actual size", and full screen.
+              # The example VM's console is 1024x768, wider than its tab here.
+              try {
+                Add-Type -AssemblyName System.Windows.Forms
+                function ScreenCap($name) {
+                  $sb = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+                  $bm = New-Object System.Drawing.Bitmap $sb.Width, $sb.Height
+                  $gr = [System.Drawing.Graphics]::FromImage($bm)
+                  $gr.CopyFromScreen($sb.X, $sb.Y, 0, 0, $bm.Size)
+                  $bm.Save("screenshots\$name.png", [System.Drawing.Imaging.ImageFormat]::Png)
+                  $gr.Dispose(); $bm.Dispose()
+                  $b64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes("screenshots\$name.png"))
+                  Write-Host "PNGBEGIN $name"
+                  for ($i = 0; $i -lt $b64.Length; $i += 4000) { Write-Host ("PNG " + $b64.Substring($i, [Math]::Min(4000, $b64.Length - $i))) }
+                  Write-Host "PNGEND $name"
+                }
+                function PopupLog($label) {
+                  $l = @(Get-Content "$env:LOCALAPPDATA\hyprv\hyprv.log" -ErrorAction SilentlyContinue | Select-String 'final popup rect|full screen|SetSmartSizing|SetFullScreen|FullScreen ' | Select-Object -Last 3)
+                  $l | ForEach-Object { Write-Host "DISPLAY [$label] log: $($_.Line)" }
+                }
+                function ById($id) {
+                  $c = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::AutomationIdProperty, $id)
+                  return $root.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $c)
+                }
+                $vmTab3 = @($root.FindAll([System.Windows.Automation.TreeScope]::Descendants, $tiCond)) | Where-Object { $_.Current.Name -like '*Windows 11 (example)*' } | Select-Object -First 1
+                if ($vmTab3) { $vmTab3.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select(); Start-Sleep -Seconds 3 }
+                [W32b]::SetCursorPos(5, 5) | Out-Null
+                Start-Sleep -Seconds 2
+                PopupLog 'fit'; OnbCap 'display-fit'
+                $modeBtn = ById 'displayModeBtn'; $fullBtn = ById 'fullScreenBtn'
+                if (-not $modeBtn -or -not $fullBtn) { throw "display buttons not found" }
+                Write-Host "DISPLAY mode button: '$($modeBtn.Current.HelpText)' '$($modeBtn.Current.Name)'"
+                $modeBtn.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep -Seconds 3
+                [W32b]::SetCursorPos(5, 5) | Out-Null; Start-Sleep -Seconds 1
+                PopupLog 'actual'; OnbCap 'display-actual'
+                $modeBtn.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep -Seconds 3
+                PopupLog 'fit again'
+                $fullBtn.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep -Seconds 6
+                [W32b]::SetCursorPos(900, 500) | Out-Null; Start-Sleep -Seconds 1
+                PopupLog 'full screen'; ScreenCap 'display-fullscreen'
+                # Leave full screen like a user: Ctrl+Alt+Break.
+                [W32b]::keybd_event(0x11, 0, 0, 0); [W32b]::keybd_event(0x12, 0, 0, 0); [W32b]::keybd_event(0x03, 0x46, 1, 0)
+                Start-Sleep -Milliseconds 200
+                [W32b]::keybd_event(0x03, 0x46, 3, 0); [W32b]::keybd_event(0x12, 0, 2, 0); [W32b]::keybd_event(0x11, 0, 2, 0)
+                Start-Sleep -Seconds 5
+                PopupLog 'after Ctrl+Alt+Break'; ScreenCap 'display-after-fullscreen'
+              } catch { Write-Host "DISPLAY FAILED: $_" }
             } catch { Write-Host "TABS FAILED: $_"; Get-Content "$env:LOCALAPPDATA\hyprv\hyprv.log" -Tail 15 -ErrorAction SilentlyContinue }
             try { Get-VM -Name "Lab VM" -ErrorAction Stop | Remove-VM -Force } catch {}
             try { Remove-VMSwitch -Name "Lab's switch" -Force -ErrorAction Stop } catch {}
@@ -1032,8 +1080,29 @@ jobs:
             if ($p0.ExitCode -ne 0) { throw "install of the previous release failed ($($p0.ExitCode))" }
             # A file the old version "installed" that the new one doesn't ship
             # can't be faked here; instead compare the final file set exactly.
-            $p1 = Start-Process dist\HyprV-Hardnd-Setup-x64.exe -ArgumentList '/SILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
+            # A running VM with the installed guest tools disc in its DVD drive
+            # (the disc file stays open): the update must still replace it, and
+            # put the new disc back in that drive.
+            $isoInst = Join-Path $inst 'HyprV-Guest-Tools.iso'
+            $discVm = $null
+            try {
+              $discVm = New-VM -Name 'disc-lock' -Generation 2 -MemoryStartupBytes 256MB -NoVHD -ErrorAction Stop
+              Add-VMDvdDrive -VM $discVm -Path $isoInst -ErrorAction Stop
+              Start-VM -VM $discVm -ErrorAction Stop
+              Start-Sleep -Seconds 5
+              Write-Host "DISC before update: VM $((Get-VM -Id $discVm.Id).State), DVD '$((Get-VMDvdDrive -VM $discVm).Path)'"
+            } catch { throw "could not set up the VM holding the disc: $_" }
+            $p1 = Start-Process dist\HyprV-Hardnd-Setup-x64.exe -ArgumentList '/SILENT','/SUPPRESSMSGBOXES','/NORESTART',"/LOG=$env:RUNNER_TEMP\upgrade.log" -Wait -PassThru
+            Get-Content "$env:RUNNER_TEMP\upgrade.log" -ErrorAction SilentlyContinue | Select-String 'Guest tools disc|PowerShell exit|put back' | ForEach-Object { Write-Host "  upgrade.log: $_" }
             if ($p1.ExitCode -ne 0) { throw "upgrade install failed ($($p1.ExitCode))" }
+            $dvdNow = (Get-VMDvdDrive -VM (Get-VM -Id $discVm.Id)).Path
+            $newHash = (Get-FileHash $isoInst).Hash; $wantHash = (Get-FileHash "dist\HyprV Hardnd\HyprV-Guest-Tools.iso").Hash
+            Write-Host "DISC after update: VM $((Get-VM -Id $discVm.Id).State), DVD '$dvdNow', disc is this build's: $($newHash -eq $wantHash)"
+            Stop-VM -VM (Get-VM -Id $discVm.Id) -TurnOff -Force -ErrorAction SilentlyContinue
+            Remove-VM -VM (Get-VM -Id $discVm.Id) -Force -ErrorAction SilentlyContinue
+            if ($newHash -ne $wantHash) { throw "DISC: the update did not replace the guest tools disc held by a running VM" }
+            if ($dvdNow -ne $isoInst) { throw "DISC: the new disc was not put back in the VM's drive" }
+            Write-Host "DISC held by a running VM during an update - OK (replaced and put back)"
             $want = Get-ChildItem "dist\HyprV Hardnd" -Recurse -File | ForEach-Object { $_.FullName.Substring((Resolve-Path "dist\HyprV Hardnd").Path.Length) }
             $have = Get-ChildItem $inst -Recurse -File | Where-Object { $_.Name -notlike 'unins*' } | ForEach-Object { $_.FullName.Substring($inst.Length) }
             $diff = Compare-Object ($want | Sort-Object) ($have | Sort-Object)

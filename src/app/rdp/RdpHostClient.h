@@ -57,6 +57,7 @@ namespace hyprv::app
         std::function<void(bool /*ready*/)>            OnEnhancedReady;
         std::function<void(DisconnectedInfo const&)>   OnDisconnected;
         std::function<void(uint32_t, uint32_t)>        OnDesktopResized;
+        std::function<void(bool /*fullScreen*/)>       OnFullScreenChanged;   // HyprV Hardnd
         std::function<void(uint32_t /*code*/)>         OnError;
         std::function<void(DWORD /*exitCode*/)>        OnChildExited;
 
@@ -124,6 +125,11 @@ namespace hyprv::app
         // Toggle enhanced flag; the parent should follow with Disconnect + a fresh
         // ConnectLocalVm to apply the new flag in the PCB.
         void SetEnhanced(bool enhanced);
+
+        // HyprV Hardnd: scale the session to the popup (fit) or show it at actual size.
+        void SetSmartSizing(bool enabled);
+        // HyprV Hardnd: mstscax's own full-screen mode; `title` names the VM on its bar.
+        void SetFullScreen(bool enabled, std::wstring const& title);
 
         // AttachThreadInput + SetFocus so keyboard input flows from the parent UI
         // thread into the embedded mstscax control.

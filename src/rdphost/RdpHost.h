@@ -50,6 +50,8 @@ namespace hyprv::rdphost
         void OnUpdateSessionDisplaySettings(const hyprv::ipc::UpdateSessionDisplaySettings& cmd);
         void OnSetEnhanced(bool enhanced);
         void OnSendCtrlAltDel();
+        void OnSetSmartSizing(bool enabled);
+        void OnSetFullScreen(bool enabled, std::wstring const& title);
 
     private:
         struct Impl;

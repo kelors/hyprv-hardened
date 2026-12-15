@@ -10,6 +10,7 @@
 #include <mutex>
 #include <random>
 #include <thread>
+#include <vector>
 #include <utility>
 #include <vector>
 
@@ -631,6 +632,14 @@ namespace hyprv::app
                     owner->OnDesktopResized(r.width, r.height);
                 }
                 break;
+            case hyprv::ipc::C2P::FullScreenChanged:
+                if (payload.size() >= sizeof(hyprv::ipc::FullScreenChanged) && owner->OnFullScreenChanged)
+                {
+                    hyprv::ipc::FullScreenChanged f{};
+                    memcpy(&f, payload.data(), sizeof(f));
+                    owner->OnFullScreenChanged(f.fullScreen != 0);
+                }
+                break;
             case hyprv::ipc::C2P::Error:
                 if (payload.size() >= sizeof(hyprv::ipc::Error) && owner->OnError)
                 {
@@ -840,6 +849,36 @@ namespace hyprv::app
     {
         hyprv::ipc::SetEnhanced s{ enhanced ? uint8_t{1} : uint8_t{0}, {0,0,0} };
         m_impl->SendP2C(hyprv::ipc::P2C::SetEnhanced, &s, sizeof(s));
+    }
+
+    void RdpHostClient::SetSmartSizing(bool enabled)
+    {
+        hyprv::ipc::SetSmartSizing s{ enabled ? uint8_t{1} : uint8_t{0}, {0,0,0} };
+        m_impl->SendP2C(hyprv::ipc::P2C::SetSmartSizing, &s, sizeof(s));
+    }
+
+    void RdpHostClient::SetFullScreen(bool enabled, std::wstring const& title)
+    {
+        std::string t;
+        if (!title.empty())
+        {
+            const int n = WideCharToMultiByte(CP_UTF8, 0, title.c_str(), static_cast<int>(title.size()),
+                                              nullptr, 0, nullptr, nullptr);
+            if (n > 0)
+            {
+                t.resize(static_cast<size_t>(n));
+                WideCharToMultiByte(CP_UTF8, 0, title.c_str(), static_cast<int>(title.size()),
+                                    t.data(), n, nullptr, nullptr);
+            }
+        }
+        if (t.size() > 1024) t.resize(1024);
+        hyprv::ipc::SetFullScreen f{};
+        f.enabled = enabled ? 1 : 0;
+        f.titleByteLen = static_cast<uint32_t>(t.size());
+        std::vector<uint8_t> buf(sizeof(f) + t.size());
+        memcpy(buf.data(), &f, sizeof(f));
+        if (!t.empty()) memcpy(buf.data() + sizeof(f), t.data(), t.size());
+        m_impl->SendP2C(hyprv::ipc::P2C::SetFullScreen, buf.data(), static_cast<uint32_t>(buf.size()));
     }
 
     void RdpHostClient::AttachInput() { if (m_impl) m_impl->AttachInputNow(); }

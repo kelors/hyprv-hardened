@@ -89,6 +89,12 @@ namespace winrt::hyprv_app::implementation
         void OnDebuggerClick(Windows::Foundation::IInspectable const&,
                              Microsoft::UI::Xaml::RoutedEventArgs const&);
         void UpdateDebuggerButton();
+        // HyprV Hardnd: VM display buttons (fit / actual size, full screen).
+        void OnDisplayModeClick(Windows::Foundation::IInspectable const&,
+                                Microsoft::UI::Xaml::RoutedEventArgs const&);
+        void OnFullScreenClick(Windows::Foundation::IInspectable const&,
+                               Microsoft::UI::Xaml::RoutedEventArgs const&);
+        void UpdateSessionButtons();
 
         // Rail.
         void OnRailVmSelected(Windows::Foundation::IInspectable const&,

@@ -25,7 +25,8 @@
 #include <commctrl.h>                   // SetWindowSubclass
 #include <shellapi.h>                   // Shell_NotifyIconW (notification-area icon)
 #include <limits>
-#include <winrt/Microsoft.UI.Xaml.Media.Imaging.h>
+#include <winrt/Windows.Media.Core.h>
+#include <winrt/Windows.Media.Playback.h>
 #include <winrt/Windows.Storage.Streams.h>
 #include <winrt/Windows.UI.ViewManagement.h>
 #include <mutex>
@@ -767,12 +768,12 @@ namespace winrt::hyprv_app::implementation
     }
 
     // ---- First-launch presentation (HyprV Hardnd) ---------------------------
-    // Three slides, each an animated GIF embedded in the exe (RT_RCDATA 301-303,
-    // made from real screenshots by tools/onboarding/make_gifs.py) with a
-    // title and a sentence. Shown once: marked as shown when it opens.
+    // Three slides, each a short video embedded in the exe (RT_RCDATA 301-303,
+    // H.264 made from real screenshots by tools/onboarding/make_videos.py) with
+    // a title and a sentence. Shown once: marked as shown when it opens.
     namespace
     {
-        struct OnbSlide { int gif; const wchar_t* title; const wchar_t* text; };
+        struct OnbSlide { int video; const wchar_t* title; const wchar_t* text; };
         const OnbSlide kOnbSlides[] = {
             { 301, L"Your VMs in tabs",
               L"Each virtual machine opens in its own tab, with a real Remote Desktop session. "
@@ -786,7 +787,7 @@ namespace winrt::hyprv_app::implementation
               L"can then be pasted in the VM, and back." },
         };
 
-        winrt::fire_and_forget LoadOnboardingGif(winrt::weak_ref<MainWindow> weak, int resId)
+        winrt::fire_and_forget LoadOnboardingVideo(winrt::weak_ref<MainWindow> weak, int resId, int index)
         {
             using namespace winrt::Windows::Storage::Streams;
             HMODULE mod = GetModuleHandleW(nullptr);
@@ -794,7 +795,7 @@ namespace winrt::hyprv_app::implementation
             HGLOBAL h = res ? LoadResource(mod, res) : nullptr;
             const uint8_t* data = h ? static_cast<const uint8_t*>(LockResource(h)) : nullptr;
             const DWORD size = res ? SizeofResource(mod, res) : 0;
-            if (!data || !size) { HyprvAppLog(L"[onb] GIF %d missing", resId); co_return; }
+            if (!data || !size) { HyprvAppLog(L"[onb] video %d missing", resId); co_return; }
             InMemoryRandomAccessStream stream;
             DataWriter writer(stream);
             writer.WriteBytes(winrt::array_view<const uint8_t>(data, data + size));
@@ -802,18 +803,14 @@ namespace winrt::hyprv_app::implementation
             writer.DetachStream();
             stream.Seek(0);
             auto self = weak.get();
-            if (!self) co_return;
-            Microsoft::UI::Xaml::Media::Imaging::BitmapImage bmp;
-            // Windows' "Animation effects" off: start paused (tap to play).
+            if (!self || self->m_onbIndex != index || !self->m_onbPlayer) co_return;   // moved on meanwhile
+            auto player = self->m_onbPlayer;
+            player.Source(winrt::Windows::Media::Core::MediaSource::CreateFromStream(stream, L"video/mp4"));
+            // Windows' "Animation effects" off: start paused (click to play).
             bool animate = true;
             try { animate = winrt::Windows::UI::ViewManagement::UISettings().AnimationsEnabled(); } catch (...) {}
-            bmp.AutoPlay(animate);
-            bmp.ImageOpened([resId](auto const& sender, auto const&) {
-                if (auto b = sender.template try_as<Microsoft::UI::Xaml::Media::Imaging::BitmapImage>())
-                    HyprvAppLog(L"[onb] GIF %d opened, animated=%d", resId, b.IsAnimatedBitmap() ? 1 : 0);
-            });
-            co_await bmp.SetSourceAsync(stream);
-            if (auto img = self->onbImage()) img.Source(bmp);
+            if (animate) player.Play();
+            HyprvAppLog(L"[onb] video %d loaded (%lu bytes), playing=%d", resId, size, animate ? 1 : 0);
         }
     }
 
@@ -826,6 +823,33 @@ namespace winrt::hyprv_app::implementation
         if (auto tv = tabView(); tv && tv.TabItems().Size() > 0) tv.SelectedIndex(0);
         if (auto b = onbSkip()) b.Content(winrt::box_value(TR(L"Skip")));
         if (auto b = onbBack()) b.Content(winrt::box_value(TR(L"Back")));
+        if (!m_onbPlayer)
+        {
+            try
+            {
+                m_onbPlayer = winrt::Windows::Media::Playback::MediaPlayer();
+                m_onbPlayer.IsLoopingEnabled(true);
+                m_onbPlayer.IsMuted(true);
+                m_onbPlayer.AutoPlay(false);
+                // No video decoder (e.g. Windows "N" editions without the Media
+                // Feature Pack): the slides keep their title and text.
+                m_onbPlayer.MediaFailed([weak = get_weak()](auto const&, auto const& args) {
+                    HyprvAppLog(L"[onb] video failed: %d 0x%08x", static_cast<int>(args.Error()),
+                                static_cast<unsigned>(args.ExtendedErrorCode().value));
+                    if (auto self = weak.get())
+                        self->DispatcherQueue().TryEnqueue([weak] {
+                            if (auto s = weak.get()) if (auto v = s->onbVideo()) v.Visibility(Visibility::Collapsed);
+                        });
+                });
+                if (auto v = onbVideo()) v.SetMediaPlayer(m_onbPlayer);
+            }
+            catch (winrt::hresult_error const& e)
+            {
+                HyprvAppLog(L"[onb] no media player: 0x%08x", static_cast<unsigned>(e.code().value));
+                m_onbPlayer = nullptr;
+                if (auto v = onbVideo()) v.Visibility(Visibility::Collapsed);
+            }
+        }
         ov.Visibility(Visibility::Visible);
         HyprvAppLog(L"[onb] shown");
         ShowOnboardingSlide(0);
@@ -842,14 +866,22 @@ namespace winrt::hyprv_app::implementation
         if (auto t = onbStep()) t.Text(winrt::hstring{ std::to_wstring(index + 1) + L" / " + std::to_wstring(count) });
         if (auto b = onbBack()) b.Visibility(index > 0 ? Visibility::Visible : Visibility::Collapsed);
         if (auto b = onbNext()) b.Content(winrt::box_value(index + 1 < count ? TR(L"Next") : TR(L"Get started")));
-        if (auto img = onbImage()) img.Source(nullptr);
-        LoadOnboardingGif(get_weak(), sl.gif);
+        if (m_onbPlayer)
+        {
+            m_onbPlayer.Pause();
+            m_onbPlayer.Source(nullptr);
+            LoadOnboardingVideo(get_weak(), sl.video, index);
+        }
         if (auto b = onbNext()) b.Focus(FocusState::Programmatic);
     }
 
     void MainWindow::CloseOnboarding()
     {
-        if (auto img = onbImage()) img.Source(nullptr);   // stops the animation
+        if (m_onbPlayer)
+        {
+            m_onbPlayer.Pause();
+            m_onbPlayer.Source(nullptr);
+        }
         if (auto ov = onboardingOverlay()) ov.Visibility(Visibility::Collapsed);
         HyprvAppLog(L"[onb] closed at slide %d", m_onbIndex + 1);
     }
@@ -864,22 +896,27 @@ namespace winrt::hyprv_app::implementation
 
     void MainWindow::OnOnboardingSizeChanged(IInspectable const&, SizeChangedEventArgs const& e)
     {
-        // The presentation takes 80% of the window.
+        // Big enough to read the videos, never filling the window: at most
+        // 1040 wide, a 16:10 video, and room around it (the app stays visible
+        // behind the veil). On a small window it takes what there is.
         if (auto p = onbPanel())
         {
-            p.Width(e.NewSize().Width * 0.8);
-            p.Height(e.NewSize().Height * 0.8);
+            const double aw = e.NewSize().Width, ah = e.NewSize().Height;
+            const double w = (std::max)(320.0, (std::min)(1040.0, aw - 96));
+            const double chrome = 232;   // title, text, buttons, padding
+            const double h = (std::max)(260.0, (std::min)(ah - 64, (w - 64) * 10.0 / 16.0 + chrome));
+            p.Width((std::min)(w, aw));
+            p.Height((std::min)(h, ah));
         }
     }
 
     void MainWindow::OnOnboardingImageTapped(IInspectable const&, Microsoft::UI::Xaml::Input::TappedRoutedEventArgs const&)
     {
         // Play / pause (the only way to start it when Windows animations are off).
-        if (auto img = onbImage())
-            if (auto bmp = img.Source().try_as<Microsoft::UI::Xaml::Media::Imaging::BitmapImage>(); bmp && bmp.IsAnimatedBitmap())
-            {
-                if (bmp.IsPlaying()) bmp.Stop(); else bmp.Play();
-            }
+        if (!m_onbPlayer) return;
+        using winrt::Windows::Media::Playback::MediaPlaybackState;
+        if (m_onbPlayer.PlaybackSession().PlaybackState() == MediaPlaybackState::Playing) m_onbPlayer.Pause();
+        else m_onbPlayer.Play();
     }
 
     void MainWindow::ResolveWindowHwnd()

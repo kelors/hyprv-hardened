@@ -974,9 +974,9 @@ namespace winrt::hyprv_app::implementation
             // HyprV Hardnd "Fit to window": mstscax scales the session
             // (SmartSizing) into the largest rect of the same proportions that
             // fits the tab — the whole desktop is always visible, no scroll bars.
-            const double k = std::min(static_cast<double>(bw) / w, static_cast<double>(bh) / h);
-            w = std::max(1, static_cast<int>(std::lround(w * k)));
-            h = std::max(1, static_cast<int>(std::lround(h * k)));
+            const double k = (std::min)(static_cast<double>(bw) / w, static_cast<double>(bh) / h);
+            w = (std::max)(1, static_cast<int>(std::lround(w * k)));
+            h = (std::max)(1, static_cast<int>(std::lround(h * k)));
             if (w > bw) w = bw;
             if (h > bh) h = bh;
         }

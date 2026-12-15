@@ -3,18 +3,33 @@
 All notable changes of this fork compared with upstream
 [jxy-s/hyprv](https://github.com/jxy-s/hyprv) (based on upstream commit `26ffce7`).
 
-## [v1.9.9-hardened] - 2026-12-14
+## [v2.0.0-hardened] - 2026-12-15
 
 ### Added
+- **VM display: "Fit to window" or "Actual size".** A VM is no longer shown zoomed with scroll
+  bars when its screen is bigger than the tab. "Fit to window" (the default) shows the whole
+  screen, scaled to the tab with its proportions kept; with an enhanced session the VM's
+  resolution still follows the tab, so it is shown 1:1. "Actual size" shows it pixel for pixel
+  (scroll bars when it is bigger). A button in the title bar switches between them; the choice
+  is kept.
+- **Full screen.** A title-bar button puts the VM in full screen, Remote Desktop's own: its bar
+  at the top of the screen restores or minimizes it, Ctrl+Alt+Break toggles it. With an
+  enhanced session the VM's resolution follows the screen.
 - **First-launch presentation.** On the first start (and once after updating to this version),
-  three short animated slides show what HyprV Hardnd adds: VMs in tabs and tearing a tab out
-  into its own window, cloning a VM, and copy and paste with Windows VMs through the guest
-  tools. Over the app, which stays visible blurred behind (in-app acrylic); 80% of the window;
-  Skip / Back / Next. The animations are built from real screenshots
-  (tools/onboarding/make_gifs.py) and embedded in the exe; with Windows' animation effects
-  turned off they start paused (tap to play).
+  three short videos show what HyprV Hardnd adds: VMs in tabs and tearing a tab out into its
+  own window, cloning a VM, and copy and paste with Windows VMs through the guest tools. Over
+  the app, which stays visible blurred behind (in-app acrylic); up to 1040 px wide; Skip /
+  Back / Next. The videos (H.264, embedded in the exe) are made from real screenshots, in
+  English, with windows drawn as Windows 11 draws them (tools/onboarding/make_videos.py).
+  With Windows' animation effects off they start paused (click to play); without a video
+  decoder (Windows "N" editions) the slides keep their text.
 
 ### Fixed
+- **Updating HyprV Hardnd while a VM has the guest tools disc in its drive.** The VM keeps the
+  disc's file (HyprV-Guest-Tools.iso) open, so the update could not replace it without shutting
+  the VM down. The installer now takes the disc out of every VM that has it (allowed while a VM
+  runs, like ejecting a disc), installs, and puts the new disc back in the same drives.
+  Uninstalling takes it out too.
 - **Guest tools update failed in VMs that already had them** ("Installation failed or was
   cancelled."): the setup did not reliably replace an agent that was installed and running.
   Guest tools 1.2 waits for the old agent's file to be released, and if something still holds
@@ -28,6 +43,9 @@ All notable changes of this fork compared with upstream
   (another folder, or an empty location for Hyper-V's default, both of which work).
 
 ### Tests
+- Display: the example VM's tab captured in "Fit to window" and "Actual size", full screen
+  entered from the button and left with Ctrl+Alt+Break.
+- Update with a running VM holding the guest tools disc: the disc is replaced and put back.
 - A real non-admin member of "Hyper-V Administrators" does what the app does itself: create VM
   folders and VMs (Hyper-V's default folders and C:\Hyper-V\VMs), full and linked clones to
   both, delete VMs with their disks. Everything works except a folder inside Hyper-V's own
@@ -37,7 +55,7 @@ All notable changes of this fork compared with upstream
 - French: "outils invités" (plural) in the guest tools menu items and option.
 - **README picture kept current.** The screenshot on the repository page was only replaced by
   hand, so it lagged behind the app. Each release now commits the screenshot taken of the
-  released build (docs/screenshots/main-window.png), only when it changed. It now shows 1.9.8.
+  released build (docs/screenshots/main-window.png), only when it changed.
 
 ## [v1.9.8-hardened] - 2026-12-13
 

@@ -1,5 +1,6 @@
 #pragma once
 #include <winrt/Microsoft.UI.Windowing.h>
+#include <winrt/Windows.Media.Playback.h>
 #include <atomic>
 
 #include "MainWindow.g.h"
@@ -215,11 +216,16 @@ namespace winrt::hyprv_app::implementation
         void ReplaceTabWithRemoteHost(Microsoft::UI::Xaml::Controls::TabViewItem const& toClose,
                                       hstring const& address);
 
+        // First-launch presentation state (public: read by its video loader).
+        int m_onbIndex = 0;
+        // The presentation's video player (one, reused for each slide).
+        winrt::Windows::Media::Playback::MediaPlayer m_onbPlayer{ nullptr };
+
     private:
         void ShowOnboarding();
         void ShowOnboardingSlide(int index);
         void CloseOnboarding();
-        int m_onbIndex = 0;
+
         void OnActivated(Microsoft::UI::Xaml::WindowActivatedEventArgs const&);
         // Three-step setup, called in order from OnActivated. Order matters:
         // restoring geometry must happen between resolving the HWND and

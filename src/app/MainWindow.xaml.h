@@ -68,6 +68,8 @@ namespace winrt::hyprv_app::implementation
         void OnOnboardingBack(Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
         void OnOnboardingNext(Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
         void OnOnboardingSizeChanged(Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::SizeChangedEventArgs const&);
+        void OnOnboardingVideoHostSizeChanged(Windows::Foundation::IInspectable const&,
+                                              Microsoft::UI::Xaml::SizeChangedEventArgs const&);
         void OnOnboardingImageTapped(Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::Input::TappedRoutedEventArgs const&);
         void OnWindowDragOver(Windows::Foundation::IInspectable const&,
             Microsoft::UI::Xaml::DragEventArgs const&);

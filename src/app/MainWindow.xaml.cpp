@@ -910,6 +910,20 @@ namespace winrt::hyprv_app::implementation
         }
     }
 
+    void MainWindow::OnOnboardingVideoHostSizeChanged(IInspectable const&, SizeChangedEventArgs const& e)
+    {
+        // The video element gets exactly the videos' 16:10 shape inside its row,
+        // so no letterbox bars show around it.
+        if (auto v = onbVideo())
+        {
+            const double aw = e.NewSize().Width, ah = e.NewSize().Height;
+            if (aw <= 0 || ah <= 0) return;
+            const double w = (std::min)(aw, ah * 16.0 / 10.0);
+            v.Width(w);
+            v.Height(w * 10.0 / 16.0);
+        }
+    }
+
     void MainWindow::OnOnboardingImageTapped(IInspectable const&, Microsoft::UI::Xaml::Input::TappedRoutedEventArgs const&)
     {
         // Play / pause (the only way to start it when Windows animations are off).

@@ -1,8 +1,27 @@
 {
-  "_comment": "Positions in the captures (x, y, width, height), printed by CI as ONBRECT lines; agent-ok measured on agent-done.png.",
-  "clone-railitem": [24, 93, 154, 16],
-  "clone-menuitem": [106, 555, 255, 25],
-  "clone-button": [516, 648, 241, 32],
-  "tabs-vmtab": [176, 1, 209, 32],
-  "agent-ok": [318, 133, 72, 25]
+  "_comment": "Positions in the captures (x, y, width, height), printed by CI as ONBRECT lines.",
+  "clone-railitem": [
+    24,
+    93,
+    154,
+    16
+  ],
+  "clone-menuitem": [
+    106,
+    555,
+    255,
+    25
+  ],
+  "clone-button": [
+    516,
+    648,
+    241,
+    32
+  ],
+  "tabs-vmtab": [
+    176,
+    1,
+    209,
+    32
+  ]
 }

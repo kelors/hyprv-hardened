@@ -657,6 +657,8 @@ jobs:
             [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
             [DllImport("user32.dll")] public static extern void mouse_event(int f, int x, int y, int d, int e);
             [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, int flags, int extra);
+            [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowW(string c, string t);
+            [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
           }
           "@
           New-Item -ItemType Directory -Force screenshots | Out-Null
@@ -987,7 +989,30 @@ jobs:
                 Start-Sleep -Milliseconds 200
                 [W32b]::keybd_event(0x03, 0x46, 3, 0); [W32b]::keybd_event(0x12, 0, 2, 0); [W32b]::keybd_event(0x11, 0, 2, 0)
                 Start-Sleep -Seconds 5
-                PopupLog 'after Ctrl+Alt+Break'; ScreenCap 'display-after-fullscreen'
+                PopupLog 'after Ctrl+Alt+Break'
+                # The bar at the top of the screen: its restore button (left of close).
+                if (-not (@(Get-Content "$env:LOCALAPPDATA\hyprv\hyprv.log" -ErrorAction SilentlyContinue | Select-String '\[ui\] full screen 0').Count)) {
+                  $bar = [W32b]::FindWindowW('BBarWindowClass', $null)
+                  if ($bar -ne [IntPtr]::Zero) {
+                    $br = New-Object W32b+RECT; [W32b]::GetWindowRect($bar, [ref]$br) | Out-Null
+                    Write-Host "DISPLAY connection bar at $($br.L),$($br.T)-$($br.R),$($br.B)"
+                    [W32b]::SetCursorPos($br.R - 80, $br.T + 16) | Out-Null; Start-Sleep -Milliseconds 600
+                    [W32b]::mouse_event(0x0002, 0, 0, 0, 0); [W32b]::mouse_event(0x0004, 0, 0, 0, 0)
+                    Start-Sleep -Seconds 4
+                    PopupLog 'after the bar restore button'
+                  } else {
+                    # Class name unknown: the bar is centred at the top (restore = 252 px right of centre at 100%).
+                    $sw = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds.Width
+                    Write-Host "DISPLAY connection bar window not found by class; clicking at its usual place"
+                    [W32b]::SetCursorPos([int]($sw / 2 + 252), 16) | Out-Null; Start-Sleep -Milliseconds 600
+                    [W32b]::mouse_event(0x0002, 0, 0, 0, 0); [W32b]::mouse_event(0x0004, 0, 0, 0, 0)
+                    Start-Sleep -Seconds 4
+                    PopupLog 'after the bar restore button'
+                  }
+                }
+                $left = @(Get-Content "$env:LOCALAPPDATA\hyprv\hyprv.log" -ErrorAction SilentlyContinue | Select-String '\[ui\] full screen 0').Count -gt 0
+                Write-Host "DISPLAY left full screen: $left"
+                ScreenCap 'display-after-fullscreen'
               } catch { Write-Host "DISPLAY FAILED: $_" }
             } catch { Write-Host "TABS FAILED: $_"; Get-Content "$env:LOCALAPPDATA\hyprv\hyprv.log" -Tail 15 -ErrorAction SilentlyContinue }
             try { Get-VM -Name "Lab VM" -ErrorAction Stop | Remove-VM -Force } catch {}
